@@ -24,7 +24,7 @@ from openai import (
     RateLimitError,
 )
 
-from prior_auth.agent.parsing import assessment_to_arguments
+from prior_auth.agent.parsing import as_text, assessment_to_arguments
 from prior_auth.domain.models import (
     AgentMode,
     LlmReply,
@@ -101,7 +101,7 @@ class DatabricksChatModel:
         calls = [ToolCallSpec(id=c.id, name=c.function.name, arguments=c.function.arguments or "{}")
                  for c in (msg.tool_calls or [])]
         label = self._model
-        return LlmReply(content=msg.content or "", tool_calls=calls, model=label, tokens=_tokens(resp))
+        return LlmReply(content=as_text(msg.content), tool_calls=calls, model=label, tokens=_tokens(resp))
 
     async def _json_protocol(self, request: LlmRequest) -> LlmReply:
         """Fallback: describe the tools in the prompt and ask for a JSON reply."""
@@ -125,7 +125,7 @@ class DatabricksChatModel:
         resp = await self._client.chat.completions.create(
             model=self._model, messages=_merge_same_role(messages), max_tokens=self._max_tokens
         )
-        content = resp.choices[0].message.content or ""
+        content = as_text(resp.choices[0].message.content)
         calls: list[ToolCallSpec] = []
         match = re.search(r"\{.*\}", content, re.S)
         if match:

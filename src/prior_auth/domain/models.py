@@ -241,7 +241,10 @@ class LlmRequest:
 
 @dataclass
 class LlmReply:
-    content: str = ""
+    # Usually a string, but some endpoints return a list of content blocks
+    # ([{"type": "text", "text": ...}, {"type": "reasoning", ...}]). Typed Any so a reply already
+    # recorded in workflow history always decodes; read it with agent.parsing.as_text().
+    content: Any = ""
     tool_calls: list[ToolCallSpec] = field(default_factory=list)
     model: str = ""
     tokens: int = 0

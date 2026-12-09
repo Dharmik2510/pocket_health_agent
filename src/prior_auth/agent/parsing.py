@@ -14,6 +14,23 @@ class AssessmentError(ValueError):
     pass
 
 
+def as_text(content: Any) -> str:
+    """Model content as plain text: keeps text blocks, drops reasoning/thinking blocks."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type", "text") == "text" and isinstance(block.get("text"), str):
+                parts.append(block["text"])
+        return "\n".join(parts)
+    return str(content)
+
+
 def _citations(items: Any) -> list[Citation]:
     out = []
     for c in items or []:

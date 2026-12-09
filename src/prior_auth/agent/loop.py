@@ -14,7 +14,7 @@ It enforces a step cap, so a confused model can't spin forever on the shared bud
 import json
 from typing import Awaitable, Callable
 
-from prior_auth.agent.parsing import AssessmentError, parse_arguments, parse_assessment
+from prior_auth.agent.parsing import AssessmentError, as_text, parse_arguments, parse_assessment
 from prior_auth.agent.prompts import SYSTEM_PROMPT, opening_message
 from prior_auth.agent.tools import CONTROL, READ_ONLY, ROUTES_INITIAL, ROUTES_RESPONSE, tool_specs
 from prior_auth.domain.models import (
@@ -47,20 +47,21 @@ async def run_agent(task: AgentTask, llm: LlmPort, tool: ToolPort) -> AgentResul
 
     for step in range(1, task.max_steps + 1):
         reply = await llm(LlmRequest(case_id=task.case_id, step=step, messages=messages, tools=tools))
+        text = as_text(reply.content)
         llm_calls += 1
         tokens += reply.tokens
         trace.append(AgentStepRecord(step, "llm", reply.model or "model",
-                                     f"{len(reply.tool_calls)} tool call(s)" if reply.tool_calls else reply.content[:160]))
+                                     f"{len(reply.tool_calls)} tool call(s)" if reply.tool_calls else text[:160]))
 
         if not reply.tool_calls:
             # The model answered in prose. Nudge it back onto the protocol once per step.
-            messages.append({"role": "assistant", "content": reply.content or ""})
+            messages.append({"role": "assistant", "content": text})
             messages.append({"role": "user", "content": "Use your tools, and finish by calling submit_assessment."})
             continue
 
         messages.append({
             "role": "assistant",
-            "content": reply.content or "",
+            "content": text,
             "tool_calls": [
                 {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}}
                 for c in reply.tool_calls

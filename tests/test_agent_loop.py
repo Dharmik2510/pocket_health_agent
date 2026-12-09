@@ -57,3 +57,19 @@ async def test_prose_reply_gets_a_nudge(feed):
         _call("ask_human", {"reason": "unsure"}),
     ), _tool)
     assert result.route is Route.NEEDS_HUMAN and result.llm_calls == 2
+
+
+async def test_list_content_from_the_endpoint_is_handled(feed):
+    """claude-sonnet-5-5 on Databricks can return content as a list of blocks."""
+    blocks = [{"type": "reasoning", "summary": []}, {"type": "text", "text": "Checking coverage."}]
+    reply = LlmReply(content=blocks, tool_calls=[ToolCallSpec(id="a", name="ask_human", arguments='{"reason": "x"}')])
+    result = await run_agent(_task(feed), _script(reply), _tool)
+    assert result.route is Route.NEEDS_HUMAN
+
+
+async def test_list_content_round_trips_through_temporal():
+    from temporalio.converter import default
+
+    reply = LlmReply(content=[{"type": "text", "text": "hi"}])
+    conv = default()
+    assert (await conv.decode(await conv.encode([reply]), [LlmReply]))[0] == reply
