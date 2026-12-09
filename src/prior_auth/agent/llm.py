@@ -9,6 +9,7 @@ Errors are mapped to RetryableError / NonRetryableError; Temporal does the retry
 """
 
 import json
+import os
 import re
 from datetime import date
 from typing import Any, Protocol
@@ -44,45 +45,63 @@ class ChatModel(Protocol):
 
 
 class DatabricksChatModel:
+    """Claude on a Databricks serving endpoint, via the OpenAI-compatible API.
+
+    Serving endpoints differ in what they accept (some reject `temperature` because the model
+    runs with extended thinking; some reject native tools). Instead of failing the case, the
+    client walks a short list of request "profiles" on HTTP 400 and remembers the first one
+    that works for the rest of the process. The full error is kept for the operator.
+    """
+
+    # (name, use native tools?, send temperature?)
+    # The build-night endpoint (claude-sonnet-5-5) rejects `temperature` outright, so no profile
+    # sends it by default; set MODEL_TEMPERATURE=0 to try it first on endpoints that accept it.
+    PROFILES = [("native", True, False), ("json-protocol", False, False)]
+
     def __init__(self, base_url: str, token: str, model: str, max_tokens: int = 2500) -> None:
         # max_retries=0 because Temporal owns retries (with backoff, limits and visibility).
         self._client = AsyncOpenAI(api_key=token, base_url=base_url, timeout=120, max_retries=0)
         self._model = model
         self._max_tokens = max_tokens
-        self._json_mode = False  # flips on if the endpoint does not accept native tools
+        self._profile = 0  # index into PROFILES; only moves forward
+        if os.environ.get("MODEL_TEMPERATURE", "").strip():
+            self.PROFILES = [("native-temperature", True, True), *self.PROFILES]
 
     async def complete(self, request: LlmRequest) -> LlmReply:
-        try:
-            if not self._json_mode:
-                try:
-                    return await self._native(request)
-                except BadRequestError as e:
-                    if "tool" not in str(e).lower():
-                        raise
-                    self._json_mode = True  # endpoint can't do tools: degrade, don't fail
-            return await self._json_protocol(request)
-        except RateLimitError as e:
-            raise RetryableError(f"model rate limited: {e}", _retry_after(e)) from e
-        except (APIConnectionError, APITimeoutError, InternalServerError) as e:
-            raise RetryableError(f"model unavailable: {e}") from e
-        except AuthenticationError as e:
-            raise NonRetryableError("the model rejected the key (the shared key stops working at 9pm)") from e
-        except BadRequestError as e:
-            raise NonRetryableError(f"model rejected the request: {e}") from e
+        errors: list[str] = []
+        while True:
+            name, native, temperature = self.PROFILES[self._profile]
+            try:
+                if native:
+                    return await self._native(request, temperature)
+                return await self._json_protocol(request)
+            except BadRequestError as e:
+                errors.append(f"{name}: {_error_text(e)}")
+                if self._profile + 1 >= len(self.PROFILES):
+                    raise NonRetryableError("model rejected every request profile: " + " | ".join(errors)) from e
+                self._profile += 1  # degrade, don't fail
+            except RateLimitError as e:
+                raise RetryableError(f"model rate limited: {e}", _retry_after(e)) from e
+            except (APIConnectionError, APITimeoutError, InternalServerError) as e:
+                raise RetryableError(f"model unavailable: {e}") from e
+            except AuthenticationError as e:
+                raise NonRetryableError("the model rejected the key (the shared key stops working at 9pm)") from e
 
-    async def _native(self, request: LlmRequest) -> LlmReply:
+    async def _native(self, request: LlmRequest, temperature: bool) -> LlmReply:
+        extra = {"temperature": float(os.environ.get("MODEL_TEMPERATURE", "0") or 0)} if temperature else {}
         resp = await self._client.chat.completions.create(
             model=self._model,
-            messages=request.messages,
+            messages=_clean(request.messages),
             tools=request.tools,
             tool_choice="auto",
-            temperature=0,
             max_tokens=self._max_tokens,
+            **extra,
         )
         msg = resp.choices[0].message
         calls = [ToolCallSpec(id=c.id, name=c.function.name, arguments=c.function.arguments or "{}")
                  for c in (msg.tool_calls or [])]
-        return LlmReply(content=msg.content or "", tool_calls=calls, model=self._model, tokens=_tokens(resp))
+        label = self._model
+        return LlmReply(content=msg.content or "", tool_calls=calls, model=label, tokens=_tokens(resp))
 
     async def _json_protocol(self, request: LlmRequest) -> LlmReply:
         """Fallback: describe the tools in the prompt and ask for a JSON reply."""
@@ -102,9 +121,9 @@ class DatabricksChatModel:
                          for c in m["tool_calls"]]
                 messages.append({"role": "assistant", "content": json.dumps({"tool_calls": calls})})
             else:
-                messages.append({"role": m["role"], "content": m.get("content") or ""})
+                messages.append({"role": m["role"], "content": m.get("content") or "(empty)"})
         resp = await self._client.chat.completions.create(
-            model=self._model, messages=messages, temperature=0, max_tokens=self._max_tokens
+            model=self._model, messages=_merge_same_role(messages), max_tokens=self._max_tokens
         )
         content = resp.choices[0].message.content or ""
         calls: list[ToolCallSpec] = []
@@ -118,6 +137,35 @@ class DatabricksChatModel:
             except (json.JSONDecodeError, AttributeError):
                 pass
         return LlmReply(content=content, tool_calls=calls, model=f"{self._model} (json mode)", tokens=_tokens(resp))
+
+
+def _clean(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Anthropic rejects empty text blocks: an assistant turn that only calls tools gets content=None."""
+    out = []
+    for m in messages:
+        m = dict(m)
+        if m.get("role") == "assistant" and m.get("tool_calls") and not m.get("content"):
+            m["content"] = None
+        out.append(m)
+    return out
+
+
+def _merge_same_role(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Anthropic requires alternating roles; tool results turned into user turns can repeat."""
+    merged: list[dict[str, Any]] = []
+    for m in messages:
+        if merged and merged[-1]["role"] == m["role"] and m["role"] != "system":
+            merged[-1] = {**merged[-1], "content": merged[-1]["content"] + "\n\n" + m["content"]}
+        else:
+            merged.append(m)
+    return merged
+
+
+def _error_text(error: Exception) -> str:
+    body = getattr(error, "body", None)
+    if body:
+        return json.dumps(body)[:600] if not isinstance(body, str) else body[:600]
+    return str(error)[:600]
 
 
 def _tokens(resp: Any) -> int:

@@ -57,7 +57,8 @@ class DatabricksReviewer:
         except AuthenticationError as e:
             raise NonRetryableError("reviewer rejected the key (it may have expired)") from e
         except BadRequestError as e:
-            raise NonRetryableError(f"reviewer rejected the request: {e}") from e
+            body = getattr(e, "body", None)
+            raise NonRetryableError(f"reviewer rejected the request: {json.dumps(body)[:600] if body else e}") from e
         content = reply.choices[0].message.content or ""
         try:
             return _parse_json(content)
