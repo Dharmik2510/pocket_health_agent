@@ -1,0 +1,134 @@
+{
+  "_notice": "SYNTHETIC DATA - NOT A REAL PATIENT, PROVIDER OR INSURER",
+  "feed": "ehr-order-feed",
+  "messages": [
+    {
+      "message_id": "MSG-5028",
+      "message_type": "order.created",
+      "sent_at": "2026-12-04T12:14:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1004",
+        "patient": {
+          "patient_ref": "SYN-PT-0004",
+          "age_years": 66,
+          "sex": "M"
+        },
+        "coverage": {
+          "payer_name": "Cobalt Mutual",
+          "member_id": "SYN-MBR-CM-0004"
+        },
+        "procedure": {
+          "cpt_code": "78815",
+          "description": "PET/CT skull base to mid-thigh"
+        },
+        "diagnosis_codes": [
+          "C83.30"
+        ],
+        "priority": "routine",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-104",
+          "specialty": "Oncology"
+        },
+        "requested_site": "Westside",
+        "appointment_at": "2026-12-14T08:00:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0004.md"
+      }
+    },
+    {
+      "message_id": "MSG-5063",
+      "message_type": "order.created",
+      "sent_at": "2026-12-05T17:13:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1009",
+        "patient": {
+          "patient_ref": "SYN-PT-0009",
+          "age_years": 52,
+          "sex": "F"
+        },
+        "coverage": {
+          "payer_name": "Tamarack Community Care",
+          "member_id": "SYN-MBR-TC-0009"
+        },
+        "procedure": {
+          "cpt_code": "73721",
+          "description": "MRI left knee without contrast"
+        },
+        "diagnosis_codes": [
+          "M25.562"
+        ],
+        "priority": "routine",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-109",
+          "specialty": "Orthopedics"
+        },
+        "requested_site": "Harbour",
+        "appointment_at": "2026-12-18T15:15:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0009.md"
+      }
+    },
+    {
+      "message_id": "MSG-5014",
+      "message_type": "order.created",
+      "sent_at": "2026-12-06T10:12:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1002",
+        "patient": {
+          "patient_ref": "SYN-PT-0002",
+          "age_years": 38,
+          "sex": "M"
+        },
+        "coverage": {
+          "payer_name": "Cobalt Mutual",
+          "member_id": "SYN-MBR-CM-0002"
+        },
+        "procedure": {
+          "cpt_code": "72148",
+          "description": "MRI lumbar spine without contrast"
+        },
+        "diagnosis_codes": [
+          "M54.50"
+        ],
+        "priority": "routine",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-102",
+          "specialty": "Family medicine"
+        },
+        "requested_site": "Harbour",
+        "appointment_at": "2026-12-15T14:00:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0002.md"
+      }
+    },
+    {
+      "message_id": "MSG-5042",
+      "message_type": "order.created",
+      "sent_at": "2026-12-07T14:10:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1006",
+        "patient": {
+          "patient_ref": "SYN-PT-0006",
+          "age_years": 34,
+          "sex": "F"
+        },
+        "coverage": {
+          "payer_name": "Cobalt Mutual",
+          "member_id": "SYN-MBR-CM-0006"
+        },
+        "procedure": {
+          "cpt_code": "70553",
+          "description": "MRI brain without and with contrast"
+        },
+        "diagnosis_codes": [
+          "G37.9"
+        ],
+        "priority": "urgent",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-106",
+          "specialty": "Neurology"
+        },
+        "requested_site": "North",
+        "appointment_at": "2026-12-10T07:45:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0006.md"
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "_notice": "SAMPLE reviewer decisions for `prior-auth simulate`. They stand in for a person using the ops console. The addendum text is invented for the demo, like everything in the kit.",
+  "reviewer": "demo-coordinator",
+  "decisions": {
+    "ORD-2026-1008": [
+      {
+        "action": "resume",
+        "note": "Called the ordering provider's office for a pack-year number.",
+        "addendum_text": "Telephone addendum from SYN-PROV-108's office, 2026-12-09: smoking history 40 pack-years (about 1 pack a day for 40 years). Quit in 2019."
+      }
+    ],
+    "ORD-2026-1005": [
+      {
+        "action": "submit_anyway",
+        "note": "Ordering provider asked us to submit despite the guide."
+      }
+    ],
+    "ORD-2026-1007": [
+      {
+        "action": "escalate",
+        "note": "Coverage ended 2026-11-30. Front desk to contact the patient about new coverage or self-pay."
+      }
+    ]
+  }
+}

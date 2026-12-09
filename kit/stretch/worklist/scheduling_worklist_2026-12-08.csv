@@ -1,0 +1,16 @@
+appointment_id,appointment_at,site,patient_ref,age_years,sex,payer_name,member_id,procedure_description,cpt_code,order_id,order_source,auth_number,auth_valid_through,notes
+APT-70182,2026-12-09T08:15,Westside,SYN-PT-0014,41,F,Northlake Health Plan,SYN-MBR-NL-0014,MRI left shoulder without contrast,73221,,PHONE,,,Booked by phone. Referring office says order will be faxed.
+APT-70078,2026-12-10T07:45,North,SYN-PT-0006,34,F,Cobalt Mutual,SYN-MBR-CM-0006,MRI brain without and with contrast,70553,ORD-2026-1006,EHR,,,
+APT-70039,2026-12-10T11:15,North,SYN-PT-0003,61,F,Northlake Health Plan,SYN-MBR-NL-0003,CT abdomen and pelvis with contrast,74177,ORD-2026-1003,EHR,,,
+APT-70143,2026-12-11T12:30,North,SYN-PT-0011,26,M,Northlake Health Plan,SYN-MBR-NL-0011,MRI right knee without contrast,73721,,FAX,,,Booked from faxed referral
+APT-70195,2026-12-11T14:45,Harbour,SYN-PT-0015,63,F,Tamarack Community Care,SYN-MBR-TC-0015,MRI brain without and with contrast,70553,,EHR,SYN-AUTH-TC-88213,2026-12-31,Annual follow-up. Authorization obtained in November.
+APT-70052,2026-12-14T08:00,Westside,SYN-PT-0004,66,M,Cobalt Mutual,SYN-MBR-CM-0004,PET/CT skull base to mid-thigh,78815,ORD-2026-1004,EHR,,,
+APT-70156,2026-12-14T10:45,Harbour,SYN-PT-0012,69,M,Tamarack Community Care,SYN-MBR-TC-0012,MRI lumbar spine without contrast,72148,,FAX,,,Booked from faxed referral
+APT-70169,2026-12-15T08:30,North,SYN-PT-0013,58,F,Cobalt Mutual,SYN-MBR-CM-0013,CT abdomen and pelvis with contrast,74177,,FAX,,,Booked from faxed referral
+APT-70026,2026-12-15T14:00,Harbour,SYN-PT-0002,38,M,Cobalt Mutual,SYN-MBR-CM-0002,MRI lumbar spine without contrast,72148,ORD-2026-1002,EHR,,,
+APT-70013,2026-12-16T11:00,North,SYN-PT-0001,47,F,Northlake Health Plan,SYN-MBR-NL-0001,MRI lumbar spine without contrast,72148,ORD-2026-1001,EHR,,,Moved from 09:30 at patient request
+APT-70091,2026-12-16T13:00,Westside,SYN-PT-0007,55,M,Northlake Health Plan,SYN-MBR-NL-0007,MRI right shoulder without contrast,73221,ORD-2026-1007,EHR,,,
+APT-70065,2026-12-17T16:30,Harbour,SYN-PT-0005,29,F,Northlake Health Plan,SYN-MBR-NL-0005,MRI brain without contrast,70551,ORD-2026-1005,EHR,,,
+APT-70117,2026-12-18T15:15,Harbour,SYN-PT-0009,52,F,Tamarack Community Care,SYN-MBR-TC-0009,MRI left knee without contrast,73721,ORD-2026-1009,EHR,,,
+APT-70104,2026-12-21T10:00,North,SYN-PT-0008,72,M,Northlake Health Plan,SYN-MBR-NL-0008,Low-dose CT lung cancer screening,71271,ORD-2026-1008,EHR,,,
+APT-70130,2026-12-22T09:00,Westside,SYN-PT-0010,44,M,Cobalt Mutual,SYN-MBR-CM-0010,MRI cervical spine without contrast,72141,,FAX,,,Booked from faxed referral

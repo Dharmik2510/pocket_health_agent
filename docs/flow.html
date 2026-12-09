@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prior auth agent flow</title>
+<meta name="claude:search" content="An animated, interactive architecture explainer for a prior authorization agent built on Temporal. Pick an order scenario and watch a token travel a transit-map style route through rules, an AI agent, guardrails, the insurer and human review, with a live workflow history log, a deadline meter, a worker-crash replay and a duplicate-order demo. Below it sit an animated system architecture diagram, a pattern comparison and production design notes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: an engineering explainer shown to judges and teammates
+   IDEA a transit map: each order is a train riding one line through stations, zones are who does the work
+   PICTURE the route map with a moving token, live history log and deadline meter, then an animated system map
+   COLOUR white ground, cobalt for code and Temporal, orange for the agent and the token, grey for outside, pale yellow for people
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT cobalt title strip, full-width map with controls above and two panels below; phone stacks and the map scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e7eaf4);--mut:light-dark(#4b5265,#a2aac0);--line:light-dark(#d6dbe7,#2b3145);--cob:light-dark(#1240e0,#6a8bff);--cobp:light-dark(#eef2ff,#121a35);--ora:light-dark(#ff4f00,#ff7a3d);--orap:light-dark(#fff0e6,#2a1910);--gry:light-dark(#f2f3f6,#161922);--hum:light-dark(#fff7d6,#221d0c);--red:light-dark(#c4123c,#ff5c7f);--card:light-dark(#ffffff,#10141f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+.band{padding:clamp(24px,3.5vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+button{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--cob)}
+button:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+svg text{font-family:Inter,sans-serif;fill:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--cob);color:#fff}
+.top h1{font-size:clamp(32px,4.6vw,50px);max-width:16ch}
+.top p{margin:12px 0 0;font-size:17px;max-width:62ch;color:#dfe6ff}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:20px;font-size:14px}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.legend i{width:16px;height:16px;border-radius:4px;border:1px solid rgba(255,255,255,.5)}
+</style>
+<header class="band top"><div class="wrap">
+<h1>Prior auth agent on Temporal</h1>
+<p>Temporal is the supervisor. One agent does the judgment. Code checks every claim before anything reaches the insurer, and a person steps in only when needed.</p>
+<div class="legend">
+<span><i style="background:#eef2ff"></i>Rules in code</span>
+<span><i style="background:#fff0e6"></i>AI agent</span>
+<span><i style="background:#f2f3f6"></i>Insurer (outside)</span>
+<span><i style="background:#fff7d6"></i>People (workflow paused)</span>
+<span><i style="background:#ff4f00;border-radius:50%"></i>The order</span>
+</div>
+</div></header>
+
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
+.chip[aria-pressed=true]{background:var(--cob);color:#fff;border-color:var(--cob)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.acts .warn{border-color:var(--red);color:var(--red)}
+#map{display:block;width:100%;min-width:880px;height:auto}
+.trk{fill:none;stroke:var(--line);stroke-width:7;stroke-linecap:round;stroke-linejoin:round;transition:stroke .4s}
+.trk.on{stroke:var(--cob)}
+.trk.hum{stroke-dasharray:2 10}
+.stn{fill:var(--bg);stroke-width:4;transition:fill .3s}
+.k-code{stroke:var(--cob)}.k-agent{stroke:var(--ora)}.k-payer{stroke:var(--mut)}.k-human{stroke:var(--ink)}
+.stn.done{fill:var(--cob)}.stn.k-agent.done{fill:var(--ora)}
+.term rect{fill:var(--card);stroke:var(--line);stroke-width:2;transition:all .3s}
+.term.hit rect{stroke:var(--cob);stroke-width:3}
+.term.hit.bad rect{stroke:var(--red)}
+.zl{font-size:13px;font-weight:600;fill:var(--mut)}
+.sl{font-size:13px;font-weight:500}
+.el{font-size:12px;fill:var(--mut)}
+.tok{fill:var(--ora);stroke:#fff;stroke-width:3}
+.tok.crash{fill:var(--red);animation:blink .25s 6 alternate}
+.ring{fill:none;stroke:var(--ora);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:ring 1.4s ease-out infinite}
+.ghost{fill:none;stroke:var(--red);stroke-width:3;transform-box:fill-box;transform-origin:center;animation:ghost 1.6s ease-out forwards}
+@keyframes ring{from{transform:scale(1);opacity:.9}to{transform:scale(2.6);opacity:0}}
+@keyframes blink{to{opacity:.25}}
+@keyframes ghost{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.4);opacity:0}}
+.panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;margin-top:18px}
+.pan{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.pan h3{font-size:20px;margin-bottom:6px}
+.who{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;margin-bottom:8px}
+.kv{margin:8px 0 0;font-size:15px}
+.kv b{display:block;font-size:13px;color:var(--mut);font-weight:600}
+.meter{position:relative;height:14px;border-radius:7px;background:var(--gry);margin:22px 0 6px}
+.meter .fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:7px;background:var(--cob);transition:width .5s,background .3s}
+.meter .mk{position:absolute;top:-20px;font-size:12px;color:var(--mut);transform:translateX(-50%);white-space:nowrap}
+.meter .mk::after{content:"";position:absolute;right:0;top:18px;width:2px;height:18px;background:var(--ink)}
+.meter .mk.lo{top:18px}.meter .mk.lo::after{top:-18px}
+.mstat{margin-top:22px}
+.mstat{font-size:14px;color:var(--mut)}
+#log{list-style:none;margin:0;padding:0;max-height:300px;overflow-y:auto;font-size:14px}
+#log li{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+#log li span{color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+#log li.c{color:var(--red)}
+.note{font-size:13px;color:var(--mut);margin:10px 0 0}
+@media(max-width:760px){.panels{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band"><div class="wrap">
+<h2 style="font-size:clamp(26px,3vw,34px);margin-bottom:6px">Ride one order through the workflow</h2>
+<p style="margin:0 0 16px;color:var(--mut);max-width:70ch">Pick an outcome, press play, and watch who does each step. Try killing a worker mid-run or sending a duplicate order.</p>
+<div class="ctl" id="chips" role="group" aria-label="Scenario"></div>
+<div class="acts">
+<button id="play">Play</button>
+<button id="step">Step</button>
+<button id="reset">Restart</button>
+<button id="crash" class="warn">Kill a worker</button>
+<button id="dup">Send duplicate order</button>
+</div>
+<div class="scroll">
+<svg id="map" viewBox="0 0 1100 470" role="img" aria-label="Route map of the prior authorization lifecycle: rules in code, then the AI agent, guardrails, the insurer, and four final states, with a human review lane below.">
+<rect x="20" y="30" width="330" height="300" rx="10" fill="var(--cobp)"/>
+<rect x="350" y="30" width="180" height="300" fill="var(--orap)"/>
+<rect x="530" y="30" width="100" height="300" fill="var(--cobp)"/>
+<rect x="630" y="30" width="300" height="300" rx="10" fill="var(--gry)"/>
+<rect x="20" y="345" width="910" height="100" rx="10" fill="var(--hum)"/>
+<text class="zl" x="32" y="52">Rules in code</text>
+<text class="zl" x="362" y="52">AI agent</text>
+<text class="zl" x="540" y="52">Guardrails</text>
+<text class="zl" x="642" y="52">Northlake (outside)</text>
+<text class="zl" x="32" y="368">People, workflow paused</text>
+<text class="zl" x="958" y="52">Final states</text>
+<g id="tracks"></g>
+<text class="el" x="790" y="76" text-anchor="middle">no auth needed</text>
+<text class="el" x="530" y="118" text-anchor="middle">uncited claim</text>
+<text class="el" x="700" y="277" text-anchor="middle">pended: redraft</text>
+<text class="el" x="228" y="300">no coverage</text>
+<text class="el" x="403" y="330">evidence missing</text>
+<g id="stations"></g>
+<g id="fx"></g>
+<circle id="ring" class="ring" cx="60" cy="190" r="10"/>
+<circle id="tok" class="tok" cx="60" cy="190" r="10"/>
+</svg>
+</div>
+<div class="panels">
+<div class="pan" aria-live="polite">
+<span class="who" id="who"></span>
+<h3 id="sname"></h3>
+<p class="kv" id="swhat"></p>
+<p class="kv"><b>Temporal piece</b><span id="stmp"></span></p>
+<p class="kv"><b>If it fails</b><span id="sfail"></span></p>
+<div class="meter" aria-hidden="true"><div class="fill" id="mfill"></div><span class="mk" style="left:80%;transform:translateX(-100%)">auth deadline, day 8</span><span class="mk lo" style="left:100%;transform:translateX(-100%)">scan, day 10</span></div>
+<div class="mstat" id="mstat"></div>
+</div>
+<div class="pan">
+<h3>Workflow history</h3>
+<ol id="log" aria-live="polite"></ol>
+<p class="note">Sample orders and timings, modelled on the kit's five outcomes. Day = simulated days since the order arrived.</p>
+</div>
+</div>
+</div></section>
+
+<style>
+.alt{background:var(--gry)}
+#arch{display:block;width:100%;min-width:880px;height:auto}
+.nd rect{stroke:var(--line);stroke-width:1.5;cursor:pointer;transition:stroke .2s}
+.nd:hover rect,.nd.sel rect{stroke:var(--cob);stroke-width:3}
+.nd:focus{outline:none}.nd:focus-visible rect{stroke:var(--ora);stroke-width:3}
+.nt{font:600 14px "Space Grotesk",Inter,sans-serif}
+.ns{font-size:12px;fill:var(--mut)}
+.flow{fill:none;stroke:var(--cob);stroke-width:2;stroke-dasharray:6 7;animation:dash .9s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-13}}
+.archrow{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:16px}
+.archrow .pan{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:4px 24px;align-items:start}
+.archrow .pan .kv{margin:0}
+</style>
+<section class="band alt"><div class="wrap">
+<h2 style="font-size:clamp(26px,3vw,34px);margin-bottom:6px">The system around it</h2>
+<p style="margin:0;color:var(--mut);max-width:70ch">Every box is independently deployable and stateless except Temporal and the stores. Click a box to see how it stays up and stays safe.</p>
+<div class="archrow">
+<div class="scroll"><svg id="arch" viewBox="0 0 1100 500" role="img" aria-label="System architecture: EHR feed and ops console through an API gateway to ingest, queue and starter, into Temporal Cloud, which dispatches to workflow, agent, tool and payer workers that call the LLM, clinical docs, Northlake and the stores.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--cob)"/></marker></defs>
+<g id="edges"></g><g id="nodes"></g>
+<rect x="20" y="425" width="1065" height="56" rx="10" fill="var(--cobp)"/>
+<text x="40" y="450" class="nt">Across every box</text>
+<text x="40" y="470" class="ns">KMS payload encryption, mTLS, least-privilege service accounts, OTel traces and alerts, multi-region failover</text>
+</svg></div>
+<div class="pan" aria-live="polite"><div><span class="who" id="awho"></span><h3 id="aname"></h3></div><p class="kv"><b>What it does</b><span id="arole"></span></p><p class="kv"><b>Resilience</b><span id="ares"></span></p><p class="kv"><b>Security</b><span id="asec"></span></p></div>
+</div>
+</div></section>
+
+<style>
+.pat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:18px}
+.pat .pan svg{display:block;width:100%;height:auto;margin:6px 0 8px}
+.pat ul{margin:0;padding-left:18px;font-size:15px}
+.pat li{margin:4px 0}
+.pick{border:2px solid var(--cob)}
+.tag{font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--cob);color:#fff;margin-left:6px;vertical-align:middle}
+.bx{stroke:var(--line);stroke-width:1.5}
+@media(max-width:760px){.pat{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band"><div class="wrap">
+<h2 style="font-size:clamp(26px,3vw,34px);margin-bottom:6px">Why the supervisor is code, not an LLM</h2>
+<p style="margin:0;color:var(--mut);max-width:70ch">Both designs let the agent choose its next step. The difference is who owns the lifecycle.</p>
+<div class="pat">
+<div class="pan"><h3>LLM supervisor with sub-agents</h3>
+<svg viewBox="0 0 460 250" role="img" aria-label="An LLM supervisor fans out to three specialist agents, each running its own model loop.">
+<rect class="bx" x="140" y="16" width="180" height="46" rx="8" fill="var(--orap)"/><text class="nt" x="230" y="44" text-anchor="middle">Supervisor LLM</text>
+<path d="M230 62V92H85V122M230 92V122M230 92H375V122" fill="none" stroke="var(--mut)" stroke-width="2"/>
+<rect class="bx" x="20" y="122" width="130" height="44" rx="8" fill="var(--orap)"/><text class="sl" x="85" y="149" text-anchor="middle">Coverage agent</text>
+<rect class="bx" x="165" y="122" width="130" height="44" rx="8" fill="var(--orap)"/><text class="sl" x="230" y="149" text-anchor="middle">Criteria agent</text>
+<rect class="bx" x="310" y="122" width="130" height="44" rx="8" fill="var(--orap)"/><text class="sl" x="375" y="149" text-anchor="middle">Drafting agent</text>
+<path d="M85 166V192M230 166V192M375 166V192" stroke="var(--mut)" stroke-width="2"/>
+<rect x="55" y="192" width="60" height="28" rx="14" fill="var(--ora)"/><text x="85" y="211" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:600">LLM</text>
+<rect x="200" y="192" width="60" height="28" rx="14" fill="var(--ora)"/><text x="230" y="211" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:600">LLM</text>
+<rect x="345" y="192" width="60" height="28" rx="14" fill="var(--ora)"/><text x="375" y="211" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:600">LLM</text>
+<text class="el" x="230" y="242" text-anchor="middle">4 model loops per order, lifecycle lives in a prompt</text>
+</svg>
+<ul><li>About 2 to 4 times the model calls, on one shared, rate-limited key</li><li>Routing is a model's choice, so it's hard to audit and can skip eligibility or the deadline</li><li>Context gets lost at each hand-off</li></ul></div>
+<div class="pan pick"><h3>Workflow as supervisor<span class="tag">Chosen</span></h3>
+<svg viewBox="0 0 460 250" role="img" aria-label="A Temporal workflow in code calls one agent with tools, whose output passes guardrails, and can pause for a human.">
+<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--cob)"/></marker></defs>
+<rect x="90" y="16" width="240" height="46" rx="8" fill="var(--cob)"/><text class="nt" x="210" y="44" text-anchor="middle" style="fill:#fff">Temporal workflow (code)</text>
+<path d="M210 62V114" stroke="var(--cob)" stroke-width="2.5" marker-end="url(#ah2)"/>
+<rect class="bx" x="110" y="116" width="200" height="44" rx="8" fill="var(--orap)"/><text class="sl" x="210" y="143" text-anchor="middle">One agent + tools</text>
+<path d="M210 160V186" stroke="var(--cob)" stroke-width="2.5" marker-end="url(#ah2)"/>
+<rect class="bx" x="130" y="188" width="160" height="40" rx="8" fill="var(--cobp)"/><text class="sl" x="210" y="213" text-anchor="middle">Guardrails</text>
+<path d="M330 40H390V114" fill="none" stroke="var(--mut)" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#ah2)"/>
+<rect class="bx" x="345" y="116" width="100" height="44" rx="8" fill="var(--hum)"/><text class="sl" x="395" y="143" text-anchor="middle">Human</text>
+<text class="el" x="210" y="244" text-anchor="middle">1 bounded agent loop, every step recorded</text>
+</svg>
+<ul><li>Lifecycle, deadlines and allowed transitions are code, so they can't be skipped</li><li>The agent picks its own tool calls inside a step cap</li><li>Every LLM call and tool call is an activity in the history, so it's auditable and survives crashes</li></ul></div>
+</div>
+</div></section>
+
+<style>
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:18px;margin:18px 0 8px}
+.figs div{border-top:3px solid var(--cob);padding-top:10px}
+.figs b{display:block;font:600 clamp(26px,3vw,34px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.figs span{font-size:14px;color:var(--mut)}
+.rows{margin-top:22px}
+.rows div{display:grid;grid-template-columns:11em minmax(0,1fr);gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.rows h3{font-size:18px}
+.rows p{margin:0}
+@media(max-width:600px){.rows div{grid-template-columns:minmax(0,1fr);gap:4px}}
+</style>
+<section class="band alt"><div class="wrap">
+<h2 style="font-size:clamp(26px,3vw,34px);margin-bottom:6px">Built to run for real</h2>
+<p style="margin:0;color:var(--mut);max-width:70ch">At 50,000 requests a month the hard part isn't compute. It's slow insurers, shared rate limits and days-long waits.</p>
+<div class="figs">
+<div><b>50k</b><span>requests a month at target scale</span></div>
+<div><b>~1.7k</b><span>new orders a day</span></div>
+<div><b>~10k</b><span>workflows open at once (up to 7-day waits)</span></div>
+<div><b>~0.2/s</b><span>LLM calls on average (~10 per order)</span></div>
+</div>
+<p class="note" style="margin:0">Planning estimates from the brief's volumes.</p>
+<div class="rows">
+<div><h3>Resiliency</h3><p>Each step is a recorded activity with retries, backoff and jitter. A dead worker means another one replays history and continues at the next step, with no repeated LLM calls. Submits carry idempotency keys, so a retry can't double-submit.</p></div>
+<div><h3>Failover</h3><p>Temporal Cloud multi-region namespace, workers in two or more zones. Insurer down: a circuit breaker pauses that payer's queue and workflows simply wait. LLM down: retry, then a fallback endpoint, then a person if the deadline is close.</p></div>
+<div><h3>Scale</h3><p>Stateless workers autoscale on task-queue backlog. Separate task queues for the LLM and each payer, with queue-wide rate limits, so one slow insurer never starves the rest.</p></div>
+<div><h3>Security</h3><p>Payloads are encrypted with KMS keys before they reach Temporal, so the service never sees plaintext patient data. mTLS between services, SSO and roles on the console, minimum necessary data sent to the model, clinical notes treated as untrusted input, secrets never in git.</p></div>
+<div><h3>Observability</h3><p>Search attributes for status, payer, appointment date and at-risk. Alerts on time-in-state, payer error rates, LLM budget and deadline breaches. One trace per order, plus an append-only audit log of every decision.</p></div>
+<div><h3>More insurers</h3><p>Each payer is an adapter plus config in a registry with its own task queue. Criteria are data fed to the agent, so adding an insurer needs no workflow change.</p></div>
+</div>
+</div></section>
+
+<script>
+{
+const ST={
+in:[60,190,'Order in','code','b'],val:[140,190,'Validate','code','b'],cov:[220,190,'Coverage','code','a'],req:[300,190,'Auth needed?','code','b'],
+nec:[395,190,'Necessity','agent','a'],dra:[480,190,'Draft','agent','b'],ver:[580,190,'Verify','code','b'],
+sub:[680,190,'Submit','payer','b'],wai:[770,190,'Wait','payer','b'],dec:[860,190,'Decision','payer','l'],
+human:[560,400,'Human review','human','b'],
+notreq:[1000,84,'Not required','term'],auth:[1000,160,'Authorized','term'],den:[1000,250,'Denied','term'],esc:[1000,400,'Escalated','term']};
+const SP={'req>notreq':[[300,190],[300,84],[1000,84]],'dec>auth':[[860,190],[890,160],[1000,160]],'dec>den':[[860,190],[920,250],[1000,250]],'dec>dra':[[860,190],[860,285],[480,285],[480,190]],'ver>dra':[[580,190],[580,128],[480,128],[480,190]],'cov>human':[[220,190],[220,400],[560,400]],'nec>human':[[395,190],[395,400],[560,400]],'human>esc':[[560,400],[1000,400]]};
+const INFO={
+in:['code','Starter reads the EHR message and starts one workflow per order.','Start workflow with ID pa-{orderId}. A duplicate start is a no-op.','The queue keeps the message until the start succeeds.'],
+val:['code','Schema check: patient, CPT code, ICD-10 code, appointment date, payer.','Fast activity.','Bad data pauses for a person. Nothing is guessed.'],
+cov:['code','Is the patient covered on the scan date?','Activity with retries.','Insurer API errors retry with backoff.'],
+req:['code','Is this scan on the insurer\'s auth list? Read from the payer registry, not hard-coded.','Activity.','Registry unavailable: retry, the workflow waits.'],
+nec:['agent','The agent reads the note and the criteria, picks its own tool calls, and marks each criterion met or not with a quote.','Each LLM call and each tool call is its own activity, recorded in history.','Step cap of about 8. Low confidence or missing evidence goes to a person.'],
+dra:['agent','Writes the justification. Every sentence carries a note ID and line.','LLM activity, temperature 0.','Endpoint down: retry, then a fallback model.'],
+ver:['code','Checks every quote exists word for word in this patient\'s note, and that the route is allowed.','Activity.','Fails: redraft up to 2 times, then a person.'],
+sub:['payer','Payer adapter submits through Northlake\'s API.','Activity on the Northlake task queue, rate-limited, with an idempotency key.','A retry can\'t submit twice.'],
+wai:['payer','No answer in the submit call. Poll with backoff. Up to 7 days, 72 hours if urgent.','Durable timers and continue-as-new. A deadline timer runs in parallel.','Deadline close: flagged at risk, then a person.'],
+dec:['payer','Northlake approves, denies or pends.','The agent chooses the next step from the response.','Unreadable response: retry the status check.'],
+human:['human','The workflow waits. A task appears in the reviewer console.','A Temporal Update (validated) resumes from this exact point.','Reminder timers fire if nobody responds.'],
+notreq:['term','No authorization needed. Done.','Workflow completes.','Nothing left to fail.'],
+auth:['term','Auth number on file. The scan is billable.','Workflow completes. Audit log holds every step.','Nothing left to fail.'],
+den:['term','Denied, and not worth contesting. Done.','Workflow completes.','Nothing left to fail.'],
+esc:['term','A person takes the case outside the system.','Workflow completes as escalated.','Nothing left to fail.']};
+const WHO={code:['Code','var(--cobp)','var(--cob)'],agent:['AI agent','var(--orap)','var(--ora)'],payer:['Insurer','var(--gry)','var(--ink)'],human:['Person','var(--hum)','var(--ink)'],term:['Final state','var(--cob)','#fff']};
+const SC=[
+{k:'Approved',id:'pa-1001',r:[['in','EHR message in. Workflow pa-1001 started.'],['val','Order complete: lumbar spine MRI, back pain code, scan day 10.'],['cov','Coverage active on the scan date.'],['req','Lumbar MRI needs auth at Northlake.'],['nec','Agent: 3 of 3 criteria met, each with a quote.'],['dra','Agent drafts 5 cited statements.'],['ver','Guardrail: 1 statement has no source line.'],['dra','Agent drops the unsupported claim.'],['ver','All 4 statements verified.'],['sub','Submitted, key pa-1001-1.'],['wai','Polling with backoff.',3],['dec','Northlake: approved.'],['auth','Auth number stored.']]},
+{k:'Not required',id:'pa-1002',r:[['in','EHR message in. Workflow pa-1002 started.'],['val','Order complete.'],['cov','Coverage active.'],['req','This scan isn\'t on Northlake\'s auth list.'],['notreq','Closed as not required.']]},
+{k:'Pended, then approved',id:'pa-1003',r:[['in','EHR message in. Workflow pa-1003 started.'],['val','Order complete.'],['cov','Coverage active.'],['req','Auth needed.'],['nec','Agent: criteria met.'],['dra','Agent drafts cited statements.'],['ver','All statements verified.'],['sub','Submitted, key pa-1003-1.'],['wai','Polling with backoff.',3],['dec','Northlake: pended, wants physio notes.'],['dra','Agent finds physio notes in the chart, redrafts.'],['ver','All statements verified.'],['sub','Resubmitted, key pa-1003-2.'],['wai','Polling. Deadline close, flagged at risk.',2.5],['dec','Northlake: approved.'],['auth','Auth number stored, with little time to spare.']]},
+{k:'Missing evidence',id:'pa-1004',r:[['in','EHR message in. Workflow pa-1004 started.'],['val','Order complete.'],['cov','Coverage active.'],['req','Auth needed.'],['nec','Agent: physio not documented. Asks a person.'],['human','Paused. Clinic adds the physio note, reviewer sends resume.',1],['nec','Agent re-checks: criteria met.'],['dra','Agent drafts cited statements.'],['ver','All statements verified.'],['sub','Submitted, key pa-1004-1.'],['wai','Polling with backoff.',3],['dec','Northlake: approved.'],['auth','Auth number stored.']]},
+{k:'Denied',id:'pa-1005',r:[['in','EHR message in. Workflow pa-1005 started.'],['val','Order complete.'],['cov','Coverage active.'],['req','Auth needed.'],['nec','Agent: 2 of 3 criteria met, low confidence.'],['dra','Agent drafts cited statements.'],['ver','All statements verified.'],['sub','Submitted, key pa-1005-1.'],['wai','Polling with backoff.',3],['dec','Northlake: denied, criteria not met.'],['den','Agent finds no grounds to contest. Closed.']]},
+{k:'No coverage',id:'pa-1006',r:[['in','EHR message in. Workflow pa-1006 started.'],['val','Order complete.'],['cov','Coverage ended before the scan date.'],['human','Paused for the front desk.',1],['esc','Front desk takes over: new insurer or self-pay.']]}];
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const key=(a,b)=>a+'>'+b;
+const REV=new Set(['nec>human']);
+const pts=(a,b)=>SP[key(a,b)]||(REV.has(key(b,a))?SP[key(b,a)].slice().reverse():[ST[a].slice(0,2),ST[b].slice(0,2)]);
+const ekey=(a,b)=>SP[key(a,b)]?key(a,b):REV.has(key(b,a))?key(b,a):[a,b].sort().join('|');
+const edges={};
+SC.forEach(s=>{for(let i=1;i<s.r.length;i++){const a=s.r[i-1][0],b=s.r[i][0],k=ekey(a,b);if(!edges[k])edges[k]=pts(a,b)}});
+$('tracks').innerHTML=Object.entries(edges).map(([k,p])=>'<polyline class="trk'+(k.includes('human')?' hum':'')+'" data-k="'+k+'" points="'+p.map(q=>q.join(',')).join(' ')+'"/>').join('');
+$('stations').innerHTML=Object.entries(ST).map(([id,s])=>{
+if(s[3]==='term')return '<g class="term" id="t-'+id+'"><rect x="'+(s[0]-62)+'" y="'+(s[1]-17)+'" width="124" height="34" rx="17"/><text class="sl" x="'+s[0]+'" y="'+(s[1]+5)+'" text-anchor="middle">'+s[2]+'</text></g>';
+const ly=s[4]==='a'?s[1]-22:s[1]+32,lx=s[4]==='l'?s[0]-14:s[0],an=s[4]==='l'?'end':'middle',ly2=s[4]==='l'?s[1]-20:ly;
+return '<circle class="stn k-'+s[3]+'" id="s-'+id+'" cx="'+s[0]+'" cy="'+s[1]+'" r="11"/><text class="sl" x="'+lx+'" y="'+ly2+'" text-anchor="'+an+'">'+s[2]+'</text>'}).join('');
+let cur=0,runId=0,paused=true,stepOnce=false,crashNext=false,day=0,started=false;
+const tok=$('tok'),ring=$('ring');
+$('chips').innerHTML=SC.map((s,i)=>'<button class="chip" aria-pressed="'+(i===0)+'" data-i="'+i+'">'+s.k+'</button>').join('');
+function anim(dur,f,id){return new Promise(res=>{let el=0,last=null;const t=now=>{if(id!==runId){res(false);return}if(last===null)last=now;const dt=now-last;last=now;if(!paused)el+=dt;f(Math.min(1,el/dur));if(el>=dur)res(true);else requestAnimationFrame(t)};requestAnimationFrame(t)})}
+function place(x,y){tok.setAttribute('cx',x);tok.setAttribute('cy',y);ring.setAttribute('cx',x);ring.setAttribute('cy',y)}
+function along(p,t){const L=[0];for(let i=1;i<p.length;i++)L.push(L[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));const d=t*L[L.length-1];let i=1;while(i<p.length-1&&L[i]<d)i++;const f=(d-L[i-1])/((L[i]-L[i-1])||1);return [p[i-1][0]+(p[i][0]-p[i-1][0])*f,p[i-1][1]+(p[i][1]-p[i-1][1])*f]}
+function plen(p){let s=0;for(let i=1;i<p.length;i++)s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return s}
+function log(t,c){const li=document.createElement('li');if(c)li.className='c';const a=document.createElement('span');a.textContent='D'+day.toFixed(1);const b=document.createElement('div');b.textContent=t;li.append(a,b);$('log').append(li);$('log').scrollTop=$('log').scrollHeight}
+function show(id){const s=ST[id],n=INFO[id],w=WHO[n[0]];$('who').textContent=w[0];$('who').style.background=w[1];$('who').style.color=w[2];$('sname').textContent=s[2];$('swhat').textContent=n[1];$('stmp').textContent=n[2];$('sfail').textContent=n[3]}
+function meter(final){const p=Math.min(100,day*10);const f=$('mfill');f.style.width=p+'%';const risk=day>=6&&!final;f.style.background=risk?'var(--ora)':'var(--cob)';$('mstat').textContent=final==='auth'?'Authorized on day '+day.toFixed(1)+', '+(8-day).toFixed(1)+' days before the auth deadline.':final?'Closed on day '+day.toFixed(1)+'.':risk?'Day '+day.toFixed(1)+': at risk. Operators see this order on the at-risk board.':'Day '+day.toFixed(1)+': on track.'}
+function hi(sc){document.querySelectorAll('.trk').forEach(e=>e.classList.remove('on'));const r=sc.r;for(let i=1;i<r.length;i++){const e=document.querySelector('.trk[data-k="'+ekey(r[i-1][0],r[i][0])+'"]');if(e)e.classList.add('on')}}
+function clear(){document.querySelectorAll('.stn').forEach(e=>e.classList.remove('done'));document.querySelectorAll('.term').forEach(e=>e.classList.remove('hit','bad'))}
+async function arrive(sc,i,id){const [st,msg,cost]=sc.r[i];day+=cost||0.1;const c=$('s-'+st);if(c)c.classList.add('done');const t=$('t-'+st);if(t)t.classList.add('hit');if(st==='den'||st==='esc')t.classList.add('bad');show(st);log(msg);meter(ST[st][3]==='term'?st:null);
+if(crashNext&&ST[st][3]!=='term'){crashNext=false;tok.classList.add('crash');log('Worker w-2 lost mid-run.',1);await anim(900,()=>{},id);log('Task timed out, rescheduled on worker w-3.',1);await anim(800,()=>{},id);log('Replayed '+(i*3+2)+' history events. No LLM or submit call repeated.',1);await anim(800,()=>{},id);tok.classList.remove('crash');log('Resumed at '+ST[st][2]+'.')}
+if(stepOnce){stepOnce=false;paused=true;$('play').textContent='Play'}}
+async function run(){const id=++runId,sc=SC[cur];clear();hi(sc);$('log').innerHTML='';day=0;started=true;place(ST.in[0],ST.in[1]);await arrive(sc,0,id);
+for(let i=1;i<sc.r.length;i++){const p=pts(sc.r[i-1][0],sc.r[i][0]);const ok=await anim(RM?1:Math.max(350,plen(p)*3.2),t=>{const q=along(p,t);place(q[0],q[1])},id);if(!ok)return;await arrive(sc,i,id);if(!(await anim(RM?500:650,()=>{},id)))return}
+paused=true;started=false;$('play').textContent='Play again'}
+function reset(){runId++;paused=true;started=false;day=0;clear();hi(SC[cur]);$('log').innerHTML='';place(ST.in[0],ST.in[1]);show('in');meter(null);$('play').textContent='Play'}
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;cur=+b.dataset.i;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));reset();paused=false;$('play').textContent='Pause';run()});
+$('play').addEventListener('click',()=>{if(!started){paused=false;$('play').textContent='Pause';run();return}paused=!paused;$('play').textContent=paused?'Play':'Pause'});
+$('step').addEventListener('click',()=>{stepOnce=true;paused=false;if(!started)run()});
+$('reset').addEventListener('click',reset);
+$('crash').addEventListener('click',()=>{if(!started){log('Start a run first, then kill a worker.');return}crashNext=true;log('Killing a worker at the next step.',1)});
+$('dup').addEventListener('click',()=>{const g=document.createElementNS(NS,'circle');g.setAttribute('class','ghost');g.setAttribute('cx',ST.in[0]);g.setAttribute('cy',ST.in[1]);g.setAttribute('r','12');$('fx').append(g);setTimeout(()=>g.remove(),1700);log('Duplicate message for '+SC[cur].id+'. Same workflow ID already exists, start ignored.',1)});
+reset();
+
+const AN=[
+{id:'ehr',x:20,y:95,w:140,t:'EHR order feed',s:'HL7/FHIR messages',k:'gry',r:'Sends each order, sometimes more than once.',re:'Ingest acknowledges only after the queue has the message.',se:'mTLS client certificate per sending system.'},
+{id:'ops',x:20,y:305,w:140,t:'Ops console',s:'Reviewers, SSO',k:'gry',r:'At-risk board, review tasks, approve or resume paused orders.',re:'Reads from the case read model, so Temporal load never slows it.',se:'SSO and roles. Every reviewer action is in the audit log.'},
+{id:'gw',x:195,y:200,w:140,t:'API gateway',s:'mTLS, WAF, RBAC',k:'cobp',r:'Single front door for the feed and the console.',re:'Runs in several zones behind a load balancer.',se:'Terminates mTLS, rate-limits callers, checks tokens.'},
+{id:'ing',x:370,y:40,w:140,t:'Ingest',s:'Validate, normalize',k:'cobp',r:'Turns HL7/FHIR into one canonical order.',re:'Stateless. Bad messages go to a dead-letter queue for a person.',se:'Strips fields the workflow does not need.'},
+{id:'q',x:370,y:125,w:140,t:'Order queue',s:'Kafka, replayable',k:'cobp',r:'Buffers bursts from the EHR feed.',re:'Replicated across zones. Messages can be replayed after an outage.',se:'Encrypted at rest, topic ACLs.'},
+{id:'st',x:370,y:210,w:140,t:'Starter',s:'ID = order ID',k:'cobp',r:'Starts one workflow per order with ID pa-{orderId}.',re:'A duplicate start is a no-op, so replays are safe.',se:'Own service account, start permission only.'},
+{id:'rev',x:370,y:330,w:140,t:'Review API',s:'Updates, queries',k:'cobp',r:'Turns reviewer decisions into Temporal Updates and reads status.',re:'Updates are validated before they are accepted, so bad input never reaches the workflow.',se:'Only reviewers with the right role can resume or override.'},
+{id:'tmp',x:545,y:40,w:170,h:360,t:'Temporal Cloud',s:'multi-region',k:'core',r:'Holds every order\'s state and history, runs timers, hands tasks to workers.',re:'Multi-region namespace with failover. Workflows survive any worker or zone loss.',se:'Payloads arrive already encrypted by the KMS codec, so Temporal never sees patient data.'},
+{id:'wf',x:750,y:40,w:150,t:'Workflow workers',s:'State machine',k:'cobp',r:'Run the lifecycle code: states, deadlines, which steps are allowed.',re:'Deterministic code, replayed from history after a crash. Versioned deploys.',se:'No network access needed, they only talk to Temporal.'},
+{id:'ag',x:750,y:135,w:150,t:'Agent workers',s:'LLM calls, capped',k:'orap',r:'Run each model call as its own activity.',re:'Rate-limited task queue shared by the room\'s key. Fallback endpoint if the main one fails.',se:'Minimum necessary patient data in prompts. Notes treated as untrusted input.'},
+{id:'tl',x:750,y:230,w:150,t:'Tool workers',s:'Tools + guardrails',k:'cobp',r:'Coverage check, payer guide, clinical note, citation verifier.',re:'Read-only tools retry freely. Results recorded in history.',se:'Read-only access to clinical docs.'},
+{id:'py',x:750,y:325,w:150,t:'Payer adapters',s:'Queue per payer',k:'gry',r:'Submit and poll each insurer through its own channel.',re:'Per-payer rate limits and a circuit breaker. Idempotency keys on every submit.',se:'Payer credentials from the secrets manager, never in code.'},
+{id:'store',x:940,y:40,w:145,t:'Case DB, audit',s:'Append-only log',k:'gry',r:'Read model for dashboards and the audit trail of every decision.',re:'Rebuildable from Temporal history if lost.',se:'Audit log is write-once storage.'},
+{id:'llm',x:940,y:135,w:145,t:'Databricks LLM',s:'Claude Sonnet',k:'gry',r:'The model behind the agent.',re:'Retries with backoff, a step cap per order, a token budget.',se:'Data-processing agreement in production. Key from an environment variable.'},
+{id:'docs',x:940,y:230,w:145,t:'Clinical docs',s:'Encrypted, read-only',k:'gry',r:'Notes and referrals every citation must point to.',re:'Replicated storage.',se:'Encrypted at rest, access logged per read.'},
+{id:'nl',x:940,y:325,w:145,t:'Northlake API',s:'Slow, rate-limited',k:'gry',r:'Takes submissions, decides in up to 7 days.',re:'Outages just make workflows wait. Nothing is lost.',se:'Only the payer adapter can reach it.'}];
+const AE=['M160,122H178V222H193','M160,332H178V232H193','M335,220H352V67H368','M335,235H352V357H368','M440,94V123','M440,179V208','M510,237H543','M510,357H543','M715,67H748','M715,162H748','M715,257H748','M715,352H748','M900,67H938','M900,162H938','M900,257H938','M900,352H938'];
+$('edges').innerHTML=AE.map(d=>'<path class="flow" d="'+d+'" marker-end="url(#ah)"/>').join('');
+const fillOf={gry:'var(--card)',cobp:'var(--cobp)',orap:'var(--orap)',core:'var(--cob)'};
+$('nodes').innerHTML=AN.map(n=>{const h=n.h||54,cx=n.x+n.w/2,core=n.k==='core';
+let g='<g class="nd" tabindex="0" role="button" data-id="'+n.id+'" aria-label="'+n.t+'"><rect x="'+n.x+'" y="'+n.y+'" width="'+n.w+'" height="'+h+'" rx="10" fill="'+fillOf[n.k]+'"/>';
+if(core){g+='<text class="nt" x="'+cx+'" y="'+(n.y+30)+'" text-anchor="middle" style="fill:#fff">'+n.t+'</text><text class="ns" x="'+cx+'" y="'+(n.y+50)+'" text-anchor="middle" style="fill:#dfe6ff">'+n.s+'</text>'+['Event history','Durable timers','Task queues','Signals, updates','Visibility'].map((r,i)=>'<rect x="'+(n.x+15)+'" y="'+(n.y+70+i*54)+'" width="'+(n.w-30)+'" height="40" rx="8" fill="#fff" fill-opacity=".14"/><text class="sl" x="'+cx+'" y="'+(n.y+95+i*54)+'" text-anchor="middle" style="fill:#fff">'+r+'</text>').join('')}
+else g+='<text class="nt" x="'+cx+'" y="'+(n.y+24)+'" text-anchor="middle">'+n.t+'</text><text class="ns" x="'+cx+'" y="'+(n.y+42)+'" text-anchor="middle">'+n.s+'</text>';
+return g+'</g>'}).join('');
+const AW={gry:['Outside or edge','var(--gry)','var(--ink)'],cobp:['Our service','var(--cobp)','var(--cob)'],orap:['Agent','var(--orap)','var(--ora)'],core:['Core','var(--cob)','#fff']};
+function pick(id){const n=AN.find(a=>a.id===id);document.querySelectorAll('.nd').forEach(e=>e.classList.toggle('sel',e.dataset.id===id));const w=AW[n.k];$('awho').textContent=w[0];$('awho').style.background=w[1];$('awho').style.color=w[2];$('aname').textContent=n.t;$('arole').textContent=n.r;$('ares').textContent=n.re;$('asec').textContent=n.se}
+$('nodes').addEventListener('click',e=>{const g=e.target.closest('.nd');if(g)pick(g.dataset.id)});
+$('nodes').addEventListener('keydown',e=>{const g=e.target.closest('.nd');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(g.dataset.id)}});
+pick('tmp');
+}
+</script>
+</body>
+</html>

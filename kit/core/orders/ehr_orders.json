@@ -1,0 +1,199 @@
+{
+  "_notice": "SYNTHETIC DATA - NOT A REAL PATIENT, PROVIDER OR INSURER",
+  "feed": "ehr-order-feed",
+  "messages": [
+    {
+      "message_id": "MSG-5056",
+      "message_type": "order.created",
+      "sent_at": "2026-12-04T16:12:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1008",
+        "patient": {
+          "patient_ref": "SYN-PT-0008",
+          "age_years": 72,
+          "sex": "M"
+        },
+        "coverage": {
+          "payer_name": "Northlake Health Plan",
+          "member_id": "SYN-MBR-NL-0008"
+        },
+        "procedure": {
+          "cpt_code": "71271",
+          "description": "Low-dose CT lung cancer screening"
+        },
+        "diagnosis_codes": [
+          "Z12.2",
+          "Z87.891"
+        ],
+        "priority": "routine",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-108",
+          "specialty": "Family medicine"
+        },
+        "requested_site": "North",
+        "appointment_at": "2026-12-21T10:00:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0008.md"
+      }
+    },
+    {
+      "message_id": "MSG-5035",
+      "message_type": "order.created",
+      "sent_at": "2026-12-05T13:15:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1005",
+        "patient": {
+          "patient_ref": "SYN-PT-0005",
+          "age_years": 29,
+          "sex": "F"
+        },
+        "coverage": {
+          "payer_name": "Northlake Health Plan",
+          "member_id": "SYN-MBR-NL-0005"
+        },
+        "procedure": {
+          "cpt_code": "70551",
+          "description": "MRI brain without contrast"
+        },
+        "diagnosis_codes": [
+          "R51.9"
+        ],
+        "priority": "routine",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-105",
+          "specialty": "Family medicine"
+        },
+        "requested_site": "Harbour",
+        "appointment_at": "2026-12-17T16:30:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0005.md"
+      }
+    },
+    {
+      "message_id": "MSG-5007",
+      "message_type": "order.created",
+      "sent_at": "2026-12-05T9:11:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1001",
+        "patient": {
+          "patient_ref": "SYN-PT-0001",
+          "age_years": 47,
+          "sex": "F"
+        },
+        "coverage": {
+          "payer_name": "Northlake Health Plan",
+          "member_id": "SYN-MBR-NL-0001"
+        },
+        "procedure": {
+          "cpt_code": "72148",
+          "description": "MRI lumbar spine without contrast"
+        },
+        "diagnosis_codes": [
+          "M54.16"
+        ],
+        "priority": "routine",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-101",
+          "specialty": "Family medicine"
+        },
+        "requested_site": "North",
+        "appointment_at": "2026-12-16T09:30:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0001.md"
+      }
+    },
+    {
+      "message_id": "MSG-5021",
+      "message_type": "order.created",
+      "sent_at": "2026-12-07T11:13:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1003",
+        "patient": {
+          "patient_ref": "SYN-PT-0003",
+          "age_years": 61,
+          "sex": "F"
+        },
+        "coverage": {
+          "payer_name": "Northlake Health Plan",
+          "member_id": "SYN-MBR-NL-0003"
+        },
+        "procedure": {
+          "cpt_code": "74177",
+          "description": "CT abdomen and pelvis with contrast"
+        },
+        "diagnosis_codes": [
+          "R10.31"
+        ],
+        "priority": "routine",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-103",
+          "specialty": "Internal medicine"
+        },
+        "requested_site": "North",
+        "appointment_at": "2026-12-10T11:15:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0003.md"
+      }
+    },
+    {
+      "message_id": "MSG-5049",
+      "message_type": "order.created",
+      "sent_at": "2026-12-07T15:11:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1007",
+        "patient": {
+          "patient_ref": "SYN-PT-0007",
+          "age_years": 55,
+          "sex": "M"
+        },
+        "coverage": {
+          "payer_name": "Northlake Health Plan",
+          "member_id": "SYN-MBR-NL-0007"
+        },
+        "procedure": {
+          "cpt_code": "73221",
+          "description": "MRI right shoulder without contrast"
+        },
+        "diagnosis_codes": [
+          "M75.101"
+        ],
+        "priority": "routine",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-107",
+          "specialty": "Orthopedics"
+        },
+        "requested_site": "Westside",
+        "appointment_at": "2026-12-16T13:00:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0007.md"
+      }
+    },
+    {
+      "message_id": "MSG-5391",
+      "message_type": "order.updated",
+      "sent_at": "2026-12-08T07:02:00-05:00",
+      "order": {
+        "order_id": "ORD-2026-1001",
+        "patient": {
+          "patient_ref": "SYN-PT-0001",
+          "age_years": 47,
+          "sex": "F"
+        },
+        "coverage": {
+          "payer_name": "Northlake Health Plan",
+          "member_id": "SYN-MBR-NL-0001"
+        },
+        "procedure": {
+          "cpt_code": "72148",
+          "description": "MRI lumbar spine without contrast"
+        },
+        "diagnosis_codes": [
+          "M54.16"
+        ],
+        "priority": "routine",
+        "ordering_provider": {
+          "provider_ref": "SYN-PROV-101",
+          "specialty": "Family medicine"
+        },
+        "requested_site": "North",
+        "appointment_at": "2026-12-16T11:00:00-05:00",
+        "clinical_note_ref": "chart_notes/SYN-PT-0001.md"
+      }
+    }
+  ]
+}
