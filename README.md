@@ -81,8 +81,9 @@ The lifecycle, in short: received → coverage → auth rules → agent review �
 await decision → authorized, or a pend/denial goes back to the agent. Any step can pause for a
 person. The full state machine and its diagrams are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Open [docs/temporal-workers.html](docs/temporal-workers.html) in a browser for an interactive walk-through
-of how Temporal and the workers hand jobs to each other, and [docs/flow.html](docs/flow.html) for the
-animated order lifecycle.
+of how Temporal and the workers hand jobs to each other, [docs/flow.html](docs/flow.html) for the
+animated order lifecycle, and [docs/flow-by-worker.html](docs/flow-by-worker.html) for the same route
+drawn as swimlanes, one per place where code runs.
 
 ## Design in one page
 

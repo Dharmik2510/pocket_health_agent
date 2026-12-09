@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flow by worker</title>
+<meta name="claude:search" content="An animated swimlane route map of a prior authorization case on Temporal, where each lane is a place code runs: the person and CLI, the Temporal server, the case workflow, the agent child workflow, the LLM worker, the tools worker and the payer worker. Pick a scenario and a token travels from lane to lane, showing which worker, task queue, code file and Temporal history event handles each step. Also known as a swimlane diagram or worker and workflow map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: an engineering explainer for a hackathon demo
+   IDEA the same transit map, redrawn as swimlanes: each lane is a place where code runs, the case workflow is the main line
+   PICTURE lanes for person, Temporal, case workflow, agent, LLM, tools and payer workers; an orange token dips from the main line into worker lanes and back
+   COLOUR white ground, cobalt main line and Temporal, orange agent lanes and token, grey worker lanes, pale yellow people lane
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT cobalt title strip, scenario chips and controls, full-width lane map, two panels under it: the step and where it lives */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e7eaf4);--mut:light-dark(#4b5265,#a2aac0);--line:light-dark(#d6dbe7,#2b3145);--cob:light-dark(#1240e0,#6a8bff);--cobp:light-dark(#eef2ff,#121a35);--ora:light-dark(#ff4f00,#ff7a3d);--orap:light-dark(#fff0e6,#2a1910);--gry:light-dark(#f2f3f6,#161922);--hum:light-dark(#fff7d6,#221d0c);--card:light-dark(#ffffff,#10141f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+.band{padding:clamp(24px,3.5vw,52px) max(5vw,16px)}
+.wrap{max-width:1280px;margin:0 auto}
+.scroll{overflow-x:auto}
+code{font:500 13.5px ui-monospace,Menlo,monospace;background:var(--gry);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+button{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--cob)}
+button:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+svg text{font-family:Inter,sans-serif;fill:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--cob);color:#fff}
+.top h1{font-size:clamp(30px,4.4vw,48px);max-width:20ch}
+.top p{margin:12px 0 0;font-size:17px;max-width:70ch;color:#dfe6ff}
+</style>
+<header class="band top"><div class="wrap">
+<h1>The same route, by where it runs</h1>
+<p>Each lane is a place where code runs. The case workflow is the main line: it decides every next step, then hands the work down to a worker through its inbox and gets the result back. The agent is a short trip into its own lanes.</p>
+</div></header>
+
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.chip[aria-pressed=true]{background:var(--cob);color:#fff;border-color:var(--cob)}
+#map{display:block;width:100%;min-width:980px;height:auto}
+.trk{fill:none;stroke:var(--line);stroke-width:5;stroke-linejoin:round;stroke-linecap:round}
+.on{fill:none;stroke:var(--cob);stroke-width:5;stroke-linejoin:round;stroke-linecap:round}
+.stn{fill:var(--bg);stroke:var(--cob);stroke-width:3.5;transition:fill .3s}
+.stn.done{fill:var(--cob)}
+.stn.here{fill:var(--ora);stroke:var(--ora)}
+.sl{font-size:12px;font-weight:500}
+.lt{font:600 13px "Space Grotesk",Inter,sans-serif}
+.ls{font-size:11.5px;fill:var(--mut)}
+#tok{fill:var(--ora);stroke:#fff;stroke-width:3}
+#ring{fill:none;stroke:var(--ora);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:ring 1.4s ease-out infinite}
+@keyframes ring{from{transform:scale(1);opacity:.9}to{transform:scale(2.6);opacity:0}}
+.panels{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;margin-top:16px}
+.pan{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.pan h3{font-size:21px;margin-bottom:6px}
+.pan p{margin:0}
+.kv{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:6px 12px;font-size:15px}
+.kv dt{color:var(--mut);font-size:13.5px;padding-top:2px}
+.kv dd{margin:0}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+.final{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--cobp);color:var(--cob)}
+@media(max-width:760px){.panels{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band"><div class="wrap">
+<div class="ctl" id="chips" role="group" aria-label="Scenario"></div>
+<div class="ctl"><button id="play">Play</button><button id="step">Step</button><button id="restart">Restart</button><span id="pos" style="font-size:14px;color:var(--mut)"></span></div>
+<div class="scroll">
+<svg id="map" viewBox="0 0 1240 520" role="img" aria-label="Swimlane route map: lanes for the person and CLI, the Temporal server, the case workflow, the agent workflow, the LLM worker, the tools worker and the payer worker. Steps sit on the lane that runs them, and the route dips from the case workflow lane into worker lanes and back.">
+<g id="lanes"></g>
+<g id="tracks"></g>
+<path id="active" class="on" d=""/>
+<g id="stations"></g>
+<circle id="ring" cx="0" cy="0" r="10"/>
+<circle id="tok" cx="0" cy="0" r="10"/>
+</svg>
+</div>
+<div class="panels">
+<div class="pan" aria-live="polite"><p class="note" id="sn" style="margin:0 0 4px"></p><h3 id="st"></h3><p id="sd"></p><p class="note" id="sout"></p></div>
+<div class="pan"><h3>Where it lives</h3><dl class="kv">
+<dt>Runs on</dt><dd id="w1"></dd>
+<dt>Inbox</dt><dd id="w2"></dd>
+<dt>Code</dt><dd id="w3"></dd>
+<dt>In Temporal UI</dt><dd id="w4"></dd></dl></div>
+</div>
+<p class="note">Order IDs match the kit. Real-model runs can route differently; the lanes stay the same.</p>
+</div></section>
+
+<style>
+.alt{background:var(--gry)}
+.read{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px 28px}
+.read div{border-top:3px solid var(--cob);padding-top:10px}
+.read h3{font-size:18px;margin-bottom:4px}
+.read p{margin:0;color:var(--mut)}
+</style>
+<section class="band alt"><div class="wrap">
+<h2 style="font-size:clamp(24px,3vw,32px);margin-bottom:14px">How to read it</h2>
+<div class="read">
+<div><h3>The blue main line</h3><p>The case workflow (PriorAuthWorkflow) on the workflow worker. Every time the route touches it, the case code is deciding the next step.</p></div>
+<div><h3>A dip below the line</h3><p>A job handed to a worker through its inbox. The worker does it and the result goes back into the case's history.</p></div>
+<div><h3>The orange lanes</h3><p>The agent: a child workflow whose loop calls Claude through the LLM worker and runs the tools it picks on the tools worker.</p></div>
+<div><h3>The top lanes</h3><p>Temporal itself (start, timers) and you (reviews). Neither is a worker: they talk to the case through Temporal.</p></div>
+</div>
+</div></section>
+
+<script>
+{
+const NS='http://www.w3.org/2000/svg';
+const L={people:{y:50,h:56,t:'You',s:'CLI: ingest, review',f:'var(--hum)'},
+temporal:{y:112,h:56,t:'Temporal server',s:'history, timers, inboxes',f:'var(--cobp)'},
+wf:{y:174,h:66,t:'Workflow worker',s:'PriorAuthWorkflow: the case',f:'var(--card)'},
+agent:{y:246,h:56,t:'Workflow worker',s:'AgentReviewWorkflow: agent loop',f:'var(--orap)'},
+llm:{y:308,h:56,t:'LLM worker',s:'prior-auth-llm, to Claude',f:'var(--orap)'},
+tools:{y:370,h:56,t:'Tools worker',s:'prior-auth-tools',f:'var(--gry)'},
+payer:{y:432,h:56,t:'Payer worker',s:'payer-northlake, to Northlake',f:'var(--gry)'}};
+const cy=k=>L[k].y+L[k].h/2;
+const ST={
+in:{x:250,l:'temporal',n:'Order in'},
+val:{x:330,l:'tools',n:'Validate'},
+cov:{x:410,l:'payer',n:'Coverage'},
+req:{x:490,l:'tools',n:'Auth needed?'},
+ag:{x:575,l:'agent',n:'Agent starts'},
+llm1:{x:630,l:'llm',n:'Claude 1'},
+t5:{x:685,l:'tools',n:'5 tools'},
+llm2:{x:740,l:'llm',n:'Claude 2'},
+out:{x:795,l:'agent',n:'Assessment'},
+hum:{x:860,l:'people',n:'Human review'},
+ver:{x:925,l:'tools',n:'Verify quotes'},
+sub:{x:995,l:'payer',n:'Submit'},
+wait:{x:1060,l:'temporal',n:'Timer'},
+poll:{x:1120,l:'payer',n:'Poll / decision'},
+fin:{x:1190,l:'wf',n:'Case closed'}};
+const CHILD=new Set(['ag','llm1','t5','llm2','out']);
+const META={
+in:['Temporal server (not a worker)','none','cli.py ingest: signal-with-start','WorkflowExecutionStarted, WorkflowExecutionSignaled'],
+val:['Tools worker','prior-auth-tools','domain/validation.py via services.validate_order','ActivityTask validate_order'],
+cov:['Payer worker','prior-auth-payer-northlake','payers/northlake.py check_coverage (roster CSV)','ActivityTask check_coverage'],
+req:['Tools worker','prior-auth-tools','payers/northlake.py auth table, read from the guide','ActivityTask check_auth_rules, load_documents'],
+ag:['Workflow worker (child workflow)','prior-auth-workflows','temporal/workflows.py AgentReviewWorkflow, agent/loop.py','StartChildWorkflowExecution… (-agent-N)'],
+llm1:['LLM worker, calling Claude on Databricks','prior-auth-llm (1 call/s)','agent/llm.py DatabricksChatModel','llm_complete (in the -agent-N timeline)'],
+t5:['Tools worker','prior-auth-tools','services.run_agent_tool, agent/tools.py','run_agent_tool ×5 (in the -agent-N timeline)'],
+llm2:['LLM worker, calling Claude on Databricks','prior-auth-llm (1 call/s)','agent/llm.py, agent/parsing.py','llm_complete (in the -agent-N timeline)'],
+out:['Workflow worker (child finishes)','prior-auth-workflows','agent/loop.py submit_assessment','ChildWorkflowExecutionCompleted'],
+hum:['You, through Temporal; validated on the workflow worker','none (a Temporal Update)','cli.py review, engine validate_review','WorkflowExecutionUpdateAccepted / Completed'],
+ver:['Tools worker','prior-auth-tools','agent/guardrails.py verify','ActivityTask verify_assessment'],
+sub:['Payer worker','prior-auth-payer-northlake','payers/simulator.py submit (idempotency key)','ActivityTask submit_to_payer'],
+wait:['Temporal server (no worker busy)','none (a durable timer)','engine/lifecycle.py _awaiting_decision','TimerStarted, TimerFired'],
+poll:['Payer worker, then northlake-reviewer','prior-auth-payer-northlake','payers/simulator.py poll, payers/reviewer.py','ActivityTask poll_payer'],
+fin:['Workflow worker','prior-auth-workflows','engine/lifecycle.py _goto (final state)','WorkflowExecutionCompleted']};
+const D={in:'The order message reaches Temporal, which creates the case and queues its first workflow task.',
+val:'The case code asks for a check; the tools worker confirms the CPT and ICD-10 codes, member and note.',
+cov:'The payer worker looks the member up on Northlake\'s roster for the appointment date.',
+req:'The tools worker checks Northlake\'s table: does this CPT need approval?',
+ag:'The case starts a child workflow: the agent loop, on the workflow worker.',
+llm1:'The agent\'s first Claude call. Claude asks for several tools at once.',
+t5:'The tools worker runs each tool Claude picked: order, coverage, rule, guide, note.',
+llm2:'The agent\'s second Claude call. Claude reads the results and submits its assessment.',
+out:'The child workflow returns the assessment to the case.',
+hum:'The case pauses and waits. You send a review with the CLI; Temporal checks it and the case resumes.',
+ver:'Code on the tools worker checks every quote is in the note and every number is in its quote.',
+sub:'The payer worker submits to Northlake with an idempotency key and gets a tracking ID.',
+wait:'The case sleeps on a durable timer. No worker is busy while it waits.',
+poll:'The payer worker asks Northlake for the status; when ready, the reviewer model decides.',
+fin:'The case code records the final state and the workflow completes.'};
+const AG=['ag','llm1','t5','llm2','out'];
+const SC=[
+{k:'Approved (1001)',fin:'authorized',r:['in','val','cov','req',...AG,'ver','sub','wait','poll','wait','poll','fin'],o:{out:'Route: ready to submit. Criteria met, every statement cited.',poll:'Northlake: APPROVED. Auth number stored.'}},
+{k:'Not required (1003)',fin:'not_required',r:['in','val','cov','req','fin'],o:{req:'CPT 74177 is "Not required" in Northlake\'s table. No agent, no submission.'}},
+{k:'Missing evidence (1008)',fin:'authorized',r:['in','val','cov','req',...AG,'hum',...AG,'ver','sub','wait','poll','fin'],o:{out:'Route: missing evidence (no pack-year number), then ready to submit on the second review.',hum:'You resume with an addendum: 40 pack-years. It becomes a citable document and a new agent run starts.',poll:'Northlake: APPROVED.'}},
+{k:'No coverage (1007)',fin:'escalated',r:['in','val','cov','hum','fin'],o:{cov:'Coverage ended 2026-11-30: the case never reaches the agent or Northlake.',hum:'You escalate to the front desk.'}},
+{k:'Denied (1005)',fin:'denied',r:['in','val','cov','req',...AG,'hum','ver','sub','wait','poll',...AG,'fin'],o:{out:'First: criteria not met (headache alone). After the denial: accept it, no grounds to contest.',hum:'You choose submit anyway.',poll:'Northlake: DENIED, criteria not met. The agent reviews the denial next.'}}];
+
+const $=id=>document.getElementById(id);
+$('lanes').innerHTML=Object.entries(L).map(([k,v])=>'<rect x="0" y="'+v.y+'" width="1240" height="'+v.h+'" rx="8" style="fill:'+v.f+';stroke:var(--line)"/>'+
+'<text class="lt" x="14" y="'+(v.y+v.h/2-4)+'">'+v.t+'</text><text class="ls" x="14" y="'+(v.y+v.h/2+13)+'">'+v.s+'</text>').join('')+
+'<line x1="205" y1="'+cy('wf')+'" x2="1225" y2="'+cy('wf')+'" style="stroke:var(--cob);stroke-width:1.5;stroke-dasharray:2 6"/>';
+const pt=k=>[ST[k].x,cy(ST[k].l)];
+function route(a,b){const A=pt(a),B=pt(b),via=CHILD.has(a)&&CHILD.has(b)?cy('agent'):cy('wf');
+const p=[A,[A[0],via],[B[0],via],B];return p.filter((q,i)=>i===0||q[0]!==p[i-1][0]||q[1]!==p[i-1][1])}
+const segs=new Set();SC.forEach(s=>{for(let i=1;i<s.r.length;i++)segs.add(s.r[i-1]+'>'+s.r[i])});
+const d=p=>'M'+p.map(q=>q.join(' ')).join('L');
+$('tracks').innerHTML=[...segs].map(k=>{const[a,b]=k.split('>');return '<path class="trk" d="'+d(route(a,b))+'"/>'}).join('');
+const BELOW=new Set(['agent','llm','tools','payer']);
+$('stations').innerHTML=Object.entries(ST).map(([k,s])=>{const[x,y]=pt(k);const ly=BELOW.has(s.l)?y+24:y-15;return '<circle class="stn" id="s-'+k+'" cx="'+x+'" cy="'+y+'" r="9"/><text class="sl" x="'+x+'" y="'+ly+'" text-anchor="middle">'+s.n+'</text>'}).join('');
+
+let cur=0,runId=0,paused=true,started=false,stepOnce=false,idx=0;
+const tok=$('tok'),ring=$('ring');const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('chips').innerHTML=SC.map((s,i)=>'<button class="chip" data-i="'+i+'" aria-pressed="'+(i===0)+'">'+s.k+'</button>').join('');
+function place(x,y){tok.setAttribute('cx',x);tok.setAttribute('cy',y);ring.setAttribute('cx',x);ring.setAttribute('cy',y)}
+function tick(dur,f,id){return new Promise(res=>{let el=0,last=null;const t=now=>{if(id!==runId){res(false);return}if(last===null)last=now;const dt=now-last;last=now;if(!paused)el+=dt;f(Math.min(1,el/dur));if(el>=dur)res(true);else requestAnimationFrame(t)};requestAnimationFrame(t)})}
+function along(p,t){const L2=[0];for(let i=1;i<p.length;i++)L2.push(L2[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));const tot=L2[L2.length-1]||1,dd=t*tot;let i=1;while(i<p.length-1&&L2[i]<dd)i++;const k=(dd-L2[i-1])/((L2[i]-L2[i-1])||1);return[p[i-1][0]+(p[i][0]-p[i-1][0])*k,p[i-1][1]+(p[i][1]-p[i-1][1])*k]}
+function plen(p){let s=0;for(let i=1;i<p.length;i++)s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return s}
+function show(k,sc,i){const m=META[k];$('w1').textContent=m[0];$('w2').textContent=m[1];$('w3').textContent=m[2];$('w4').textContent=m[3];
+$('st').textContent=ST[k].n;$('sd').textContent=(sc.o&&sc.o[k])||D[k];$('sn').textContent=sc.k+': stop '+(i+1)+' of '+sc.r.length;
+$('sout').innerHTML=k==='fin'?'Final state: <span class="final">'+sc.fin+'</span>':'';$('pos').textContent=''}
+function mark(k){document.querySelectorAll('.stn.here').forEach(e=>e.classList.remove('here'));const c=$('s-'+k);if(c){c.classList.add('done','here')}}
+function clear(){document.querySelectorAll('.stn').forEach(e=>e.classList.remove('done','here'))}
+function activePath(sc){let p=[];for(let i=1;i<sc.r.length;i++){const r=route(sc.r[i-1],sc.r[i]);p=p.concat(i===1?r:r.slice(1))}$('active').setAttribute('d',d(p))}
+async function run(){const id=++runId,sc=SC[cur];clear();activePath(sc);started=true;idx=0;place(...pt(sc.r[0]));mark(sc.r[0]);show(sc.r[0],sc,0);
+if(!(await pauseAt(id)))return;
+for(let i=1;i<sc.r.length;i++){const p=route(sc.r[i-1],sc.r[i]);if(!(await tick(RM?1:Math.max(350,plen(p)*2.4),t=>{const q=along(p,t);place(q[0],q[1])},id)))return;
+idx=i;mark(sc.r[i]);show(sc.r[i],sc,i);if(!(await pauseAt(id)))return}
+started=false;paused=true;$('play').textContent='Play again'}
+async function pauseAt(id){if(stepOnce){stepOnce=false;paused=true;$('play').textContent='Play'}return tick(RM?400:1100,()=>{},id)}
+function reset(){runId++;paused=true;started=false;clear();const sc=SC[cur];activePath(sc);place(...pt(sc.r[0]));mark(sc.r[0]);show(sc.r[0],sc,0);$('play').textContent='Play'}
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;cur=+b.dataset.i;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',String(c===b)));reset();paused=false;$('play').textContent='Pause';run()});
+$('play').addEventListener('click',()=>{if(!started){paused=false;$('play').textContent='Pause';run();return}paused=!paused;$('play').textContent=paused?'Play':'Pause'});
+$('step').addEventListener('click',()=>{stepOnce=true;paused=false;if(!started)run()});
+$('restart').addEventListener('click',reset);
+reset();
+}
+</script>
+</body>
+</html>
