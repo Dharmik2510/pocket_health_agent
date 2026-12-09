@@ -80,6 +80,9 @@ flowchart LR
 The lifecycle, in short: received → coverage → auth rules → agent review → **verify** → submit →
 await decision → authorized, or a pend/denial goes back to the agent. Any step can pause for a
 person. The full state machine and its diagrams are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Open [docs/temporal-workers.html](docs/temporal-workers.html) in a browser for an interactive walk-through
+of how Temporal and the workers hand jobs to each other, and [docs/flow.html](docs/flow.html) for the
+animated order lifecycle.
 
 ## Design in one page
 
