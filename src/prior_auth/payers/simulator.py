@@ -63,13 +63,15 @@ class PayerSimulator:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._db_path = db_path
         self._lock = threading.Lock()
-        with self._conn() as c:
-            c.executescript(SCHEMA)
+        with self._conn():
+            pass
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
         with self._lock:
+            self._db_path.parent.mkdir(parents=True, exist_ok=True)
             conn = sqlite3.connect(self._db_path, timeout=10)
+            conn.executescript(SCHEMA)  # idempotent; survives the file being deleted by `reset`
             try:
                 yield conn
                 conn.commit()

@@ -21,11 +21,14 @@ log and Temporal dev DB).
 Re-run the cases on a server you keep running (for example after adding the model key):
 
 ```bash
-temporal workflow terminate --query "WorkflowType='PriorAuthWorkflow' AND ExecutionStatus='Running'" --reason rerun --yes
-rm -rf .runtime                  # fresh simulated insurer and audit log
-prior-auth worker                # restart, so it picks up .env changes
-prior-auth ingest                # terminated cases can be re-ingested; completed ones never are
+prior-auth reset --yes           # deletes all prior-auth workflows + local insurer/audit state
+# restart `prior-auth worker` only if you changed .env
+prior-auth ingest
 ```
+
+A paused case reminds every `REVIEW_REMINDER_DAYS` simulated days and escalates after
+`MAX_REVIEW_REMINDERS` reminders. The default of 1 x 30 gives a person about 5 real minutes at
+`DAY_SECONDS=10`.
 
 ## Debugging a case
 

@@ -55,6 +55,8 @@ prior-auth review ORD-2026-1007 --action escalate --reviewer dharmik --note "Fro
 prior-auth review ORD-2026-1005 --action submit_anyway --reviewer dharmik --note "Provider insists"
 ```
 
+To run it again: `prior-auth reset --yes`, then `prior-auth ingest`.
+
 No key, or after the shared key expires? Set `LLM_PROVIDER=offline` and `REVIEWER_PROVIDER=offline`.
 A deterministic stand-in then speaks the same tool protocol, so everything still runs. It's labelled
 `offline-heuristic` in every trace.

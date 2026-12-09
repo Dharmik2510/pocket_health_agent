@@ -232,6 +232,7 @@ def review(case: str,
            auth_number: str = typer.Option("", help="For record_manual_auth")) -> None:
     """Decide on a paused case. Rejected up front if the action isn't allowed right now."""
     from temporalio.client import WorkflowUpdateFailedError
+    from temporalio.service import RPCError, RPCStatusCode
 
     from prior_auth.temporal.client import connect
     from prior_auth.temporal.workflows import PriorAuthWorkflow
@@ -240,11 +241,21 @@ def review(case: str,
         client = await connect(_settings())
         decision = ReviewDecision(action=action, reviewer=reviewer, note=note, addendum_text=addendum,
                                   auth_number=auth_number)
+        handle = client.get_workflow_handle(_case(case))
         try:
-            result = await client.get_workflow_handle(_case(case)).execute_update(PriorAuthWorkflow.review, decision)
-            console.print(f"[green]{result}[/]")
+            result = await handle.execute_update(PriorAuthWorkflow.review, decision)
+            console.print(f"[green]{escape(result)}[/]")
         except WorkflowUpdateFailedError as e:
-            console.print(f"[red]rejected:[/] {e.cause}")
+            console.print(f"[red]rejected:[/] {escape(str(e.cause))}")
+        except RPCError as e:
+            if e.status is not RPCStatusCode.NOT_FOUND:
+                raise
+            try:  # closed or unknown: say which, instead of a traceback
+                status = await handle.query(PriorAuthWorkflow.status)
+                console.print(f"[yellow]{escape(status.order_id)} is already closed: {_styled(status.state.value)} "
+                              f"({escape(status.outcome_reason)}). Nothing to review.[/]")
+            except RPCError:
+                console.print(f"[yellow]No case {escape(_case(case))}. Run `prior-auth ingest` first.[/]")
 
     asyncio.run(go())
 
@@ -315,6 +326,38 @@ def simulate(playbook: Path = typer.Option(Path("demo/reviewer_playbook.json"), 
     for _engine, status in results.values():
         _print_status(status)
     console.print("Trace any case with: [bold]prior-auth trace <ORDER_ID>[/]")
+
+
+@app.command()
+def reset(yes: bool = typer.Option(False, "--yes", help="Skip the confirmation")) -> None:
+    """Delete every prior-auth workflow on the server and clear local state, to re-run the kit.
+    Safe while the worker runs (it recreates its files). Dev and demo use only."""
+    import shutil
+
+    from temporalio.api.common.v1 import WorkflowExecution
+    from temporalio.api.workflowservice.v1 import DeleteWorkflowExecutionRequest
+
+    from prior_auth.temporal.client import connect
+
+    if not yes and not typer.confirm("Delete all prior-auth workflows and local audit/insurer state?"):
+        raise typer.Exit(1)
+
+    async def go():
+        s = _settings()
+        client = await connect(s)
+        n = 0
+        query = "WorkflowType = 'PriorAuthWorkflow' OR WorkflowType = 'AgentReviewWorkflow'"
+        async for wf in client.list_workflows(query):
+            await client.workflow_service.delete_workflow_execution(DeleteWorkflowExecutionRequest(
+                namespace=s.temporal_namespace, workflow_execution=WorkflowExecution(workflow_id=wf.id, run_id=wf.run_id)))
+            n += 1
+        shutil.rmtree(s.runtime_dir / "audit", ignore_errors=True)
+        for name in ("northlake.sqlite", "notifications.jsonl"):
+            (s.runtime_dir / name).unlink(missing_ok=True)
+        console.print(f"Deleted {n} workflow runs and cleared local state. Now run: prior-auth ingest "
+                      "(the server may take a few seconds to free the IDs)")
+
+    asyncio.run(go())
 
 
 @app.command("gen-key")

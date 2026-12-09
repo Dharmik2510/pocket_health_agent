@@ -61,6 +61,8 @@ class Settings:
     kit_today: str
     max_agent_steps: int
     confidence_threshold: float
+    review_reminder_days: float
+    max_review_reminders: int
     # Rate limits and chaos
     llm_max_per_second: float
     payer_max_per_second: float
@@ -83,6 +85,8 @@ class Settings:
             kit_today=self.kit_today,
             max_agent_steps=self.max_agent_steps,
             confidence_threshold=self.confidence_threshold,
+            review_reminder_days=self.review_reminder_days,
+            max_review_reminders=self.max_review_reminders,
             search_attributes_enabled=search_attributes_enabled,
         )
 
@@ -115,6 +119,10 @@ def load_settings() -> Settings:
         kit_today=_env("KIT_TODAY", "2026-12-08T09:00:00-05:00"),
         max_agent_steps=_int("MAX_AGENT_STEPS", 10),
         confidence_threshold=_float("CONFIDENCE_THRESHOLD", 0.7),
+        # How long a paused case waits for a person: a reminder every N simulated days, then escalate.
+        # Default 1 day x 30 reminders = 30 days, i.e. 5 real minutes at DAY_SECONDS=10 (enough for a demo).
+        review_reminder_days=_float("REVIEW_REMINDER_DAYS", 1.0),
+        max_review_reminders=_int("MAX_REVIEW_REMINDERS", 30),
         llm_max_per_second=_float("LLM_MAX_PER_SECOND", 1.0),
         payer_max_per_second=_float("PAYER_MAX_PER_SECOND", 0.5),
         payer_rate_limit_per_minute=_int("PAYER_RATE_LIMIT_PER_MINUTE", 30),

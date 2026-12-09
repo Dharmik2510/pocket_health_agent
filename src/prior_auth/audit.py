@@ -36,6 +36,7 @@ class AuditStore:
         """Returns False if the event was already recorded (idempotent replay)."""
         path = self._path(event.case_id)
         with _lock:
+            path.parent.mkdir(parents=True, exist_ok=True)
             if path.exists():
                 with path.open() as f:
                     if any(json.loads(line).get("event_id") == event.event_id for line in f if line.strip()):
@@ -54,6 +55,7 @@ class AuditStore:
         return sorted(p.stem for p in self.dir.glob("*.jsonl"))
 
     def notify(self, n: Notification) -> None:
+        self.inbox.parent.mkdir(parents=True, exist_ok=True)
         with _lock, self.inbox.open("a") as f:
             f.write(json.dumps(asdict(n)) + "\n")
 
