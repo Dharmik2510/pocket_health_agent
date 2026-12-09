@@ -18,6 +18,7 @@ from typing import Optional
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
@@ -40,6 +41,12 @@ def _settings():
     s = load_settings()
     logging_setup.configure(s.log_level, s.log_json)
     return s
+
+
+def _styled(state: str) -> str:
+    """Colour a state name. Rich markup with an empty style ('[]x[/]') is an error, so skip it."""
+    style = STATE_STYLE.get(state, "")
+    return f"[{style}]{state}[/]" if style else state
 
 
 def _case(ref: str) -> str:
@@ -114,7 +121,8 @@ def ingest(feed: Optional[Path] = typer.Option(None, help="Feed JSON (default: k
                 await client.start_workflow(
                     PriorAuthWorkflow.run, WorkflowInput(message=m, config=config),
                     id=case_id, task_queue=policies.WORKFLOW_QUEUE,
-                    id_reuse_policy=WorkflowIDReusePolicy.REJECT_DUPLICATE,
+                    # A completed case is never re-run; a terminated or failed one can be re-ingested.
+                    id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
                     start_signal="order_message", start_signal_args=[m],
                     search_attributes=attrs,
                 )
@@ -150,11 +158,10 @@ async def _statuses(client) -> list[CaseStatus]:
 def _board_table(rows: list[CaseStatus]) -> Table:
     t = Table("order", "procedure", "state", "appointment", "auth by", "days left", "risk", "insurer ref", "next")
     for r in sorted(rows, key=lambda r: (r.terminal, r.auth_deadline)):
-        style = STATE_STYLE.get(r.state.value, "")
         nxt = r.pending_review.reason[:70] if r.pending_review else (r.outcome_reason[:70] if r.terminal else "")
-        t.add_row(r.order_id, r.procedure[:30], f"[{style}]{r.state.value}[/]", r.appointment_at[:16],
+        t.add_row(escape(r.order_id), escape(r.procedure[:30]), _styled(r.state.value), r.appointment_at[:16],
                   r.auth_deadline, "" if r.terminal else f"{r.days_to_deadline:.1f}",
-                  "[bold red]AT RISK[/]" if r.at_risk else "", r.auth_number or r.tracking_id, nxt)
+                  "[bold red]AT RISK[/]" if r.at_risk else "", escape(r.auth_number or r.tracking_id), escape(nxt))
     return t
 
 
@@ -197,21 +204,21 @@ def show(case: str) -> None:
 
 def _print_status(r: CaseStatus) -> None:
     console.print(Panel.fit(
-        f"[bold]{r.order_id}[/] {r.procedure} (CPT {r.cpt_code}), patient {r.patient_ref}\n"
-        f"state [{STATE_STYLE.get(r.state.value, '')}]{r.state.value}[/]   appointment {r.appointment_at}   "
+        f"[bold]{escape(r.order_id)}[/] {escape(r.procedure)} (CPT {escape(r.cpt_code)}), patient {escape(r.patient_ref)}\n"
+        f"state {_styled(r.state.value)}   appointment {r.appointment_at}   "
         f"auth needed by {r.auth_deadline}   sim now {r.sim_now[:16]}\n"
         f"agent runs {r.agent_runs}   submissions {r.submissions}   tracking {r.tracking_id or '-'}   "
         f"auth number {r.auth_number or '-'}\n"
-        f"last assessment: {r.last_summary or '-'}",
+        f"last assessment: {escape(r.last_summary or '-')}",
         title=r.case_id))
     if r.pending_review:
         p = r.pending_review
-        console.print(Panel.fit(f"{p.reason}\n\nallowed actions: {', '.join(a.value for a in p.allowed_actions)}"
+        console.print(Panel.fit(f"{escape(p.reason)}\n\nallowed actions: {', '.join(a.value for a in p.allowed_actions)}"
                                 + (f"\ndue by {p.due_by}" if p.due_by else ""), title=f"waiting for a person: {p.kind}",
                                 border_style="yellow"))
     t = Table("sim time", "from", "to", "by", "why")
     for tr in r.transitions:
-        t.add_row(tr.sim_at[5:16], tr.from_state.value, tr.to_state.value, tr.actor.value, tr.reason[:90])
+        t.add_row(tr.sim_at[5:16], tr.from_state.value, tr.to_state.value, tr.actor.value, escape(tr.reason[:90]))
     console.print(t)
 
 
@@ -256,13 +263,13 @@ def trace(case: str, markdown: bool = typer.Option(False, help="Also write repor
     lines = [f"# Trace: {_case(case)}", ""]
     for e in events:
         head = f"{e['sim_at'][5:16]}  {e['actor']:<9} {e['kind']:<14} {e['summary']}"
-        console.print(head[:220])
+        console.print(escape(head[:220]))
         lines.append(f"- **{e['sim_at'][:16]} {e['actor']} / {e['kind']}**: {e['summary']}")
         d = e.get("data") or {}
         for key in ("steps", "criteria", "justification", "concerns", "missing_information", "problems"):
             for item in d.get(key) or []:
                 text = item if isinstance(item, str) else f"{item.get('status')}: {item.get('criterion')} <- {item.get('evidence')}"
-                console.print(f"      {key[:5]} | {text}"[:240], style="dim")
+                console.print(escape(f"      {key[:5]} | {text}"[:240]), style="dim")
                 lines.append(f"  - {key}: {text}")
     if markdown:
         out = Path("reports") / f"{_case(case)}.md"
@@ -279,7 +286,7 @@ def inbox(case: Optional[str] = typer.Argument(None)) -> None:
     for n in AuditStore(s.runtime_dir).notifications():
         if case and n["case_id"] != _case(case):
             continue
-        t.add_row(n["sim_at"][5:16], n["case_id"].removeprefix("prior-auth-"), n["kind"], n["message"][:110])
+        t.add_row(n["sim_at"][5:16], escape(n["case_id"].removeprefix("prior-auth-")), n["kind"], escape(n["message"][:110]))
     console.print(t)
 
 

@@ -18,6 +18,15 @@ github.com/temporalio/cli. Already running a server without our search attribute
 Start over: stop everything, then run `make reset` (it deletes `.runtime/`: the simulator DB, audit
 log and Temporal dev DB).
 
+Re-run the cases on a server you keep running (for example after adding the model key):
+
+```bash
+temporal workflow terminate --query "WorkflowType='PriorAuthWorkflow' AND ExecutionStatus='Running'" --reason rerun --yes
+rm -rf .runtime                  # fresh simulated insurer and audit log
+prior-auth worker                # restart, so it picks up .env changes
+prior-auth ingest                # terminated cases can be re-ingested; completed ones never are
+```
+
 ## Debugging a case
 
 | Question | Command |
