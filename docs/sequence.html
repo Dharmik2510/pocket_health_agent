@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sequence by worker</title>
+<meta name="claude:search" content="A step-by-step sequence diagram of one prior authorization order (ORD-2026-1008, lung CT screening) on Temporal, with a column for each place code runs: you and the CLI, the Temporal server, the workflow worker, the LLM worker, the tools worker and the payer worker. Play or step through 31 messages: rule checks, the agent loop calling the model and tools, the human review for missing pack-years, guardrail verification, submission and polling until authorized. Also known as a worker sequence diagram or message flow.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: an engineering explainer for a hackathon demo
+   IDEA a classic sequence diagram: one column per worker, one arrow per task or result, stepped like a slide
+   PICTURE six lifelines, cobalt arrows for done steps, an orange arrow for the current step, an orange bar while the agent child runs
+   COLOUR white ground, cobalt for the case, orange for the current step and the agent, grey for future steps
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT cobalt title strip, a sticky bar (controls, current step, column heads), the diagram, a legend under it */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e7eaf4);--mut:light-dark(#4b5265,#a2aac0);--line:light-dark(#d6dbe7,#2b3145);--cob:light-dark(#1240e0,#6a8bff);--cobp:light-dark(#eef2ff,#121a35);--ora:light-dark(#ff4f00,#ff7a3d);--orap:light-dark(#fff0e6,#2a1910);--gry:light-dark(#f6f7f9,#121520);--hum:light-dark(#fff7d6,#221d0c);--card:light-dark(#ffffff,#10141f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+.band{padding:clamp(20px,3vw,44px) max(4vw,14px)}
+.wrap{max-width:1280px;margin:0 auto}
+code{font:500 13px ui-monospace,Menlo,monospace;background:var(--gry);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+button{font:500 14px Inter,sans-serif;min-height:38px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--cob)}
+button:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+svg text{font-family:Inter,sans-serif;fill:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--cob);color:#fff}
+.top h1{font-size:clamp(28px,4vw,44px);max-width:24ch}
+.top p{margin:10px 0 0;font-size:17px;max-width:76ch;color:#dfe6ff}
+</style>
+<header class="band top"><div class="wrap">
+<h1>One order, every worker</h1>
+<p>Order ORD-2026-1008 (lung CT screening) from start to approval. Each column is a place where code runs. Each arrow is one job sent through a Temporal queue, or its result coming back.</p>
+</div></header>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(4vw,14px) 0}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#pos{font-size:14px;color:var(--mut);margin-left:4px}
+.cap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:4px 24px;align-items:start;margin:10px 0 6px;min-height:78px}
+.cap h3{font-size:20px}
+.cap p{margin:4px 0 0;font-size:15px;max-width:82ch}
+.where{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut);text-align:right}
+.where b{color:var(--ink);font-weight:500}
+#heads,#seq{display:block;width:100%;height:auto}
+@media(max-width:760px){.cap{grid-template-columns:minmax(0,1fr)}.where{text-align:left}}
+</style>
+<div class="bar"><div class="wrap">
+<div class="ctl">
+<button id="play">Play</button><button id="back">Back</button><button id="step">Step</button><button id="restart">Restart</button>
+<span id="pos"></span>
+</div>
+<div class="cap" aria-live="polite">
+<div><h3 id="ct"></h3><p id="cb"></p></div>
+<div class="where" id="cw"></div>
+</div>
+<svg id="heads" viewBox="0 0 1240 74" role="img" aria-label="Column heads: You and the CLI, the Temporal server, the workflow worker, the LLM worker, the tools worker and the payer worker, each with its queue."></svg>
+</div></div>
+
+<style>
+.lf{stroke:var(--line);stroke-width:1.5;stroke-dasharray:5 6}
+.pb{fill:var(--gry)}
+.pt{font:600 13px "Space Grotesk",Inter,sans-serif;fill:var(--cob);paint-order:stroke;stroke:var(--gry);stroke-width:6px;stroke-linejoin:round}
+.m line,.m path{fill:none;stroke:var(--line);stroke-width:1.6;transition:stroke .25s}
+.m.r line{stroke-dasharray:6 5}
+.m text{font-size:12.5px;fill:var(--mut);opacity:.6;paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;transition:fill .25s,opacity .25s}
+.m.done line,.m.done path{stroke:var(--cob)}
+.m.done text{fill:var(--ink);opacity:1}
+.m.cur line,.m.cur path{stroke:var(--ora);stroke-width:2.6}
+.m.cur text{fill:var(--ora);opacity:1;font-weight:600}
+.m{cursor:pointer}
+.act{fill:var(--orap);stroke:var(--ora);stroke-width:1.2}
+.nt{font-size:12px;font-style:italic;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+</style>
+<main class="band" style="padding-top:8px"><div class="wrap">
+<svg id="seq" role="img" aria-label="Sequence diagram with 31 numbered messages between the columns. Rule checks go from the workflow worker to the tools and payer workers; the agent loop goes back and forth between the workflow worker, the LLM worker and the tools worker; a human review comes in through Temporal; then submission and polling go to the payer worker until the case completes as authorized."></svg>
+</div></main>
+
+<style>
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px 24px;margin-top:4px}
+.legend div{display:flex;gap:10px;align-items:flex-start;font-size:14.5px}
+.legend svg{flex:0 0 auto;margin-top:3px}
+.why{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+.why h2{font-size:24px;margin-bottom:8px}
+.why ul{margin:0;padding-left:20px;max-width:90ch}
+.why li{margin:4px 0}
+.why a{color:var(--cob)}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="legend">
+<div><svg width="44" height="12" aria-hidden="true"><line x1="2" y1="6" x2="34" y2="6" style="stroke:var(--cob)" stroke-width="2"/><path d="M33 2 L41 6 L33 10" fill="none" style="stroke:var(--cob)" stroke-width="2"/></svg><span>Solid arrow: a job sent to a worker's queue</span></div>
+<div><svg width="44" height="12" aria-hidden="true"><line x1="2" y1="6" x2="34" y2="6" style="stroke:var(--cob)" stroke-width="2" stroke-dasharray="6 5"/><path d="M33 2 L41 6 L33 10" fill="none" style="stroke:var(--cob)" stroke-width="2"/></svg><span>Dashed arrow: the result, saved in history</span></div>
+<div><svg width="44" height="22" aria-hidden="true"><rect x="17" y="1" width="10" height="20" rx="2" style="fill:var(--orap);stroke:var(--ora)"/></svg><span>Orange bar: the agent child workflow is running</span></div>
+<div><svg width="44" height="22" aria-hidden="true"><path d="M4 4 H30 V18 H8" fill="none" style="stroke:var(--cob)" stroke-width="2"/><path d="M14 14 L7 18 L14 22" fill="none" style="stroke:var(--cob)" stroke-width="2"/></svg><span>Loop: work done inside the workflow worker</span></div>
+</div>
+<div class="why">
+<h2>What to notice</h2>
+<ul>
+<li>The workflow worker sends every job and gets every result. The other workers never talk to each other.</li>
+<li>Steps 3 to 10 use no AI. The model is called only after the rules say approval is needed.</li>
+<li>Every dashed arrow is saved in the case's history. Stop any worker during a run and, when it restarts, the case continues from the same arrow.</li>
+<li>While the case waits (steps 18 and 28), no worker is busy. The wait is a Temporal timer, not a running process.</li>
+</ul>
+<p style="margin:14px 0 0;font-size:14px;color:var(--mut)">See also <a href="flow-by-worker.html">the swimlane view</a> and <a href="temporal-workers.html">how Temporal hands out jobs</a>. A real-model run can call a few more tools; the columns stay the same.</p>
+</div>
+</div></section>
+
+<script>
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const W=1240;
+const C={you:{x:80,w:140,t:'You',s:'CLI: ingest, review',q:'',f:'var(--hum)'},
+ tem:{x:265,w:170,t:'Temporal server',s:'queues + history',q:'',f:'var(--cobp)'},
+ wf:{x:470,w:190,t:'Workflow worker',s:'case + agent loop',q:'prior-auth-workflows',f:'var(--cobp)',main:1},
+ llm:{x:690,w:170,t:'LLM worker',s:'calls Databricks',q:'prior-auth-llm',f:'var(--gry)'},
+ tl:{x:905,w:170,t:'Tools worker',s:'rules, files, checks',q:'prior-auth-tools',f:'var(--gry)'},
+ py:{x:1130,w:190,t:'Payer worker',s:'talks to Northlake',q:'prior-auth-payer-northlake',f:'var(--gry)'}};
+const NAME={you:'You',tem:'Temporal',wf:'Workflow worker',llm:'LLM worker',tl:'Tools worker',py:'Payer worker'};
+
+const P=(t)=>({k:'ph',t});
+const N=(t)=>({k:'note',t});
+const S=(a,b,l,t,d,o={})=>Object.assign({k:a===b?'self':(o.r?'r':'q'),a,b,l,t,d},o);
+const ROWS=[
+P('1 · Start the case'),
+S('you','tem','ingest ORD-2026-1008','You ingest the EHR message','prior-auth ingest sends the order to Temporal with signal-with-start: create the case if it is new, otherwise just deliver the message to it.',{code:'cli.py → ingest'}),
+S('tem','wf','start PriorAuthWorkflow','Temporal starts the case','Temporal writes the start into history and puts a task on the workflow queue. The workflow worker picks it up and runs the case code. Workflow ID: prior-auth-ORD-2026-1008.',{run:'wf',code:'temporal/workflows.py → PriorAuthWorkflow'}),
+P('2 · Rule checks, no AI'),
+S('wf','tl','validate_order','Is the order complete?','The case sends a job to the tools worker to check the CPT and ICD-10 codes and the required fields. Plain rules, no model.',{code:'domain/validation.py'}),
+S('tl','wf','complete and well-formed','The order is valid','The result goes back to the case and is saved in history. If the tools worker had died mid-job, Temporal would simply hand the job to another one.',{r:1,code:'domain/validation.py'}),
+S('wf','py','check_coverage','Is the patient covered on the scan date?','Coverage belongs to the insurer, so this job runs on the payer worker, which is rate-limited to protect Northlake.',{code:'payers/northlake.py'}),
+S('py','wf','active on 2026-12-21','Coverage is active','Northlake Select PPO is active on the appointment date. A lapsed plan, like order 1007, would stop here and go to a person.',{r:1,code:'payers/northlake.py'}),
+S('wf','tl','check_auth_rules','Does this scan need approval?','The tools worker looks up CPT 71271 in the authorization table from Northlake’s payer guide.',{code:'payers/northlake.py → auth table'}),
+S('tl','wf','71271: approval required','Approval is required','If it were not required, like order 1003, the case would finish here as not required and the model would never be called.',{r:1,code:'payers/northlake.py'}),
+S('wf','tl','load_documents','Fetch the clinical notes','The tools worker reads the patient’s notes, so the agent and the checker later work from exactly the same text.',{code:'kit/repository.py'}),
+S('tl','wf','clinical note','Notes loaded','The rule checks are done. Only now does the case spend anything on the model.',{r:1,code:'kit/repository.py'}),
+P('3 · Agent, first pass'),
+S('wf','wf','start child: agent-1','The case starts the agent','AgentReviewWorkflow starts as a child workflow, prior-auth-ORD-2026-1008-agent-1, on the same workflow worker. It is the loop that decides; it never calls the model itself.',{act:'start',code:'temporal/runtime.py → run_agent'}),
+S('wf','llm','llm_complete: what next?','Ask the model what to do','The LLM worker sends the prompt and the tool list to buildnight-sonnet on Databricks. One shared pool for every case, limited to 1 call per second.',{code:'agent/llm.py'}),
+S('llm','wf','call get_clinical_documents','The model asks for a tool','The model cannot open files; it can only ask. Its reply is saved in history, so a crash never repeats, or pays again for, this call.',{r:1,run:'wf',code:'agent/loop.py'}),
+S('wf','tl','run_agent_tool','Run the tool the model picked','The agent loop sends the tool call to the tools worker. Only read-only tools run here.',{code:'agent/tools.py, services.py'}),
+S('tl','wf','note text','The tool result comes back','The note text goes into the conversation for the next model call.',{r:1,run:'wf',code:'agent/loop.py'}),
+N('↻ repeats for each tool the model asks for: payer guide, order, coverage'),
+S('wf','llm','llm_complete: what next?','Ask again with the results','Same pool, same rate limit. The loop stops after at most 10 steps.',{code:'agent/llm.py'}),
+S('llm','wf','ask_human: pack-years missing','The model asks for a person','Lung CT screening needs a smoking history of at least 20 pack-years. The note gives no number, so the agent stops instead of guessing.',{r:1,run:'wf',act:'end',code:'agent/loop.py'}),
+P('4 · A person fills the gap'),
+S('wf','wf','needs_human + notify','The case pauses for a person','The state becomes needs_human. Local activities write the audit entry and notify operators, and a durable reminder timer is set. While it waits, no worker is busy: the case lives in Temporal.',{code:'engine/lifecycle.py → _needs_human'}),
+S('you','tem','review (resume)','You add the missing fact','prior-auth review sends an Update with the phone addendum: 40 pack-years, quit in 2019.',{code:'cli.py → review'}),
+S('tem','wf','Update: review','The case checks the review and accepts it','A validator runs first on the workflow worker. A bad request, such as the wrong state or an unknown action, is rejected and never enters history. This one is accepted, so the case resumes.',{run:'wf',code:'temporal/workflows.py → review + validator'}),
+P('5 · Agent, second pass'),
+S('wf','wf','start child: agent-2','The agent runs again with the addendum','A new child workflow, prior-auth-ORD-2026-1008-agent-2, gets the notes plus the addendum.',{act:'start',code:'temporal/runtime.py → run_agent'}),
+S('wf','llm','llm_complete: what next?','Ask the model','Same loop as before. It may call a few tools again; they are not drawn.',{code:'agent/llm.py'}),
+S('llm','wf','submit_assessment: 5 of 5 met','The model submits its assessment','Every criterion is met, and each one cites word-for-word quotes from the note or the addendum.',{r:1,run:'wf',act:'end',code:'agent/parsing.py'}),
+S('wf','tl','verify_assessment','Check the AI’s work','Deterministic guardrails on the tools worker: every quote must appear in the documents, and every number must come from a quote. No model involved.',{code:'agent/guardrails.py'}),
+S('tl','wf','5 statements, 10 citations OK','Verified','If a check had failed, the agent would redraft or the case would go to a person. Nothing unverified is sent.',{r:1,code:'agent/guardrails.py'}),
+P('6 · Submit and wait for Northlake'),
+S('wf','py','submit_to_payer (key …-sub1)','Send the request to Northlake','The payer worker submits with the idempotency key prior-auth-ORD-2026-1008-sub1, so a retry can never create a second request.',{code:'payers/simulator.py'}),
+S('py','wf','receipt: tracking number','Northlake accepts it','The tracking number is saved on the case. Now it waits for a decision.',{r:1,code:'payers/simulator.py'}),
+S('wf','wf','durable timer','Wait without holding anything','A Temporal timer. The worker is free, and if it restarts, the timer still fires on time.',{code:'engine/lifecycle.py → _awaiting_decision'}),
+S('wf','py','poll_payer','Check for a decision','Polls back off over time. If the deadline gets close, the case is flagged at risk on the board.',{code:'payers/simulator.py'}),
+S('py','wf','approved, valid to 2027-02-08','Approved','Northlake returns an authorization number, valid until 2027-02-08.',{r:1,code:'payers/simulator.py'}),
+S('wf','tem','done: AUTHORIZED','The case is done','The workflow completes. History keeps every step above, and the AuthState search attribute lets the board and the Temporal UI filter by outcome.',{run:'wf',code:'temporal/workflows.py'})
+];
+const STEPS=ROWS.filter(r=>r.k==='q'||r.k==='r'||r.k==='self');
+
+function el(tag,attrs,parent,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e}
+function markers(svg){const d=el('defs',{},svg);for(const [id,c] of [['mf','var(--line)'],['md','var(--cob)'],['mc','var(--ora)']]){const m=el('marker',{id,viewBox:'0 0 10 10',refX:'8',refY:'5',markerWidth:'7',markerHeight:'7',orient:'auto-start-reverse',markerUnits:'userSpaceOnUse'},d);el('path',{d:'M1 1 L9 5 L1 9',fill:'none',style:'stroke:'+c,'stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round'},m)}}
+
+(function heads(){const h=$('heads');for(const k in C){const c=C[k];const g=el('g',{},h);
+ el('rect',{x:c.x-c.w/2,y:4,width:c.w,height:64,rx:10,style:'fill:'+(c.main?'var(--cob)':c.f)+';stroke:'+(c.main?'var(--cob)':'var(--line)')},g);
+ el('text',{x:c.x,y:25,'text-anchor':'middle',style:'font:600 14.5px "Space Grotesk",Inter,sans-serif;'+(c.main?'fill:#fff':'')},g,c.t);
+ el('text',{x:c.x,y:42,'text-anchor':'middle',style:'font-size:12px;fill:'+(c.main?'#dfe6ff':'var(--mut)')},g,c.s);
+ if(c.q)el('text',{x:c.x,y:58,'text-anchor':'middle',style:'font:500 11px ui-monospace,Menlo,monospace;fill:'+(c.main?'#dfe6ff':'var(--mut)')},g,c.q);}})();
+
+const groups=[];
+(function draw(){const s=$('seq');markers(s);
+ const back=el('g',{},s),lanes=el('g',{},s),acts=el('g',{},s),fore=el('g',{},s);
+ let y=10,band=null,actStart=null,n=0;
+ const closeBand=()=>{if(band){band.setAttribute('height',y-band._y+4)}};
+ for(const r of ROWS){
+  if(r.k==='ph'){closeBand();y+=8;band=el('rect',{x:0,y:y,width:W,height:0,rx:10,class:'pb'},back);band._y=y;const bg=el('rect',{x:8,y:y+6,height:22,rx:6,class:'pb'},fore);const tx=el('text',{x:14,y:y+21,class:'pt'},fore,r.t);bg.setAttribute('width',tx.getComputedTextLength()+14);y+=34;continue}
+  if(r.k==='note'){el('text',{x:(C.wf.x+C.tl.x)/2,y:y+14,'text-anchor':'middle',class:'nt'},fore,r.t);y+=26;continue}
+  n++;const ay=y+22;const g=el('g',{class:'m'+(r.k==='r'?' r':''),'data-i':n-1},fore);r.g=g;r.y=ay;groups.push(g);
+  if(r.k==='self'){const x=C.wf.x+6;el('path',{d:`M${x} ${ay-9} H${x+40} V${ay+9} H${x+4}`},g);el('text',{x:x+50,y:ay+4},g,n+'. '+r.l)}
+  else{const xa=C[r.a].x,xb=C[r.b].x,dir=Math.sign(xb-xa);el('line',{x1:xa+dir*7,y1:ay,x2:xb-dir*8,y2:ay},g);const nudge=(r.a==='wf'||r.b==='wf')?(r.a==='wf'?dir:-dir)*8:0;el('text',{x:(xa+xb)/2+nudge,y:ay-7,'text-anchor':'middle'},g,n+'. '+r.l)}
+  el('rect',{x:0,y:ay-20,width:W,height:34,fill:'transparent',stroke:'none'},g);
+  if(r.act==='start')actStart=ay-10;
+  if(r.act==='end'&&actStart!=null){el('rect',{x:C.wf.x-5,y:actStart,width:10,height:ay-actStart+6,rx:2,class:'act'},acts);actStart=null}
+  y+=38;}
+ closeBand();y+=10;
+ for(const k in C)el('line',{x1:C[k].x,y1:0,x2:C[k].x,y2:y,class:'lf'},lanes);
+ s.setAttribute('viewBox',`0 0 ${W} ${y}`);
+})();
+
+let cur=-1,timer=null;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function render(scroll){
+ STEPS.forEach((r,i)=>{const st=i<cur?'done':i===cur?'cur':'fut';r.g.setAttribute('class','m'+(r.k==='r'?' r':'')+' '+st);
+  const m=st==='done'?'url(#md)':st==='cur'?'url(#mc)':'url(#mf)';const ln=r.g.querySelector('line,path');ln.setAttribute('marker-end',m)});
+ $('pos').textContent=cur<0?STEPS.length+' steps':'Step '+(cur+1)+' of '+STEPS.length;
+ if(cur<0){$('ct').textContent='One lung CT order, start to finish';$('cb').textContent='Press Play, or Step through with the → and ← keys. Click any arrow to jump to it.';$('cw').innerHTML='';return}
+ const r=STEPS[cur];$('ct').textContent=(cur+1)+'. '+r.t;$('cb').textContent=r.d;
+ let who,q;
+ if(r.k==='self'){who='Inside <b>Workflow worker</b>';q=C.wf.q}
+ else if(r.k==='r'){who='Result <b>'+NAME[r.a]+' \u2192 '+NAME[r.b]+'</b>';q=C[r.a].q}
+ else{who='Job <b>'+NAME[r.a]+' \u2192 '+NAME[r.b]+'</b>';q=C[r.b].q}
+ $('cw').innerHTML='<span>'+who+'</span>'+(q?'<span>Queue <code>'+q+'</code></span>':'')+(r.code?'<span>Code <code>'+r.code+'</code></span>':'');
+ if(scroll){const b=r.g.getBoundingClientRect(),barH=document.querySelector('.bar').getBoundingClientRect().height;
+  if(b.top<barH+20||b.bottom>innerHeight-30)scrollTo({top:scrollY+b.top-barH-(innerHeight-barH)*0.4,behavior:reduce?'auto':'smooth'})}
+}
+function go(i,scroll=true){cur=Math.max(-1,Math.min(STEPS.length-1,i));render(scroll)}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
+$('step').onclick=()=>{stop();go(cur+1)};
+$('back').onclick=()=>{stop();go(cur-1)};
+$('restart').onclick=()=>{stop();go(-1,false);scrollTo({top:0,behavior:reduce?'auto':'smooth'})};
+$('play').onclick=()=>{if(timer){stop();return}if(cur>=STEPS.length-1)go(-1,false);$('play').textContent='Pause';go(cur+1);timer=setInterval(()=>{if(cur>=STEPS.length-1){stop();return}go(cur+1)},2200)};
+groups.forEach((g,i)=>g.addEventListener('click',()=>{stop();go(i)}));
+addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('button'))return;if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();stop();go(cur+1)}else if(e.key==='ArrowLeft'){e.preventDefault();stop();go(cur-1)}});
+render(false);
+</script>
+</body>
+</html>

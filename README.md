@@ -83,7 +83,8 @@ person. The full state machine and its diagrams are in [docs/ARCHITECTURE.md](do
 Open [docs/temporal-workers.html](docs/temporal-workers.html) in a browser for an interactive walk-through
 of how Temporal and the workers hand jobs to each other, [docs/flow.html](docs/flow.html) for the
 animated order lifecycle, and [docs/flow-by-worker.html](docs/flow-by-worker.html) for the same route
-drawn as swimlanes, one per place where code runs.
+drawn as swimlanes, one per place where code runs. [docs/sequence.html](docs/sequence.html) steps
+through one order (ORD-2026-1008) as a sequence diagram, one arrow per job or result between the workers.
 
 ## Design in one page
 
